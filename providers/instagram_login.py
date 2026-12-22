@@ -583,7 +583,13 @@ class InstagramLoginProvider(SocialProvider):
         )
 
     def _fetch_direct_messages(self, access_token: str, since: datetime | None = None) -> list[InboxMessage]:
-        params: dict = {"fields": "id,participants,messages{id,message,from,created_time,attachments}"}
+        # Meta's Instagram Login Conversations API documents ``platform=instagram``
+        # on this edge (GET /me/conversations?platform=instagram). Without it the
+        # edge answers for the wrong messaging platform and the inbox stays empty.
+        params: dict = {
+            "platform": "instagram",
+            "fields": "id,participants,messages{id,message,from,created_time,attachments}",
+        }
         if since:
             params["since"] = int(since.timestamp())
 

@@ -57,7 +57,7 @@ PLATFORM_METRICS: dict[str, list[str]] = {
     # Account-level followers require ``user.info.stats``, which we don't request.
     # watch_time is intentionally absent: TikTok has no public per-video
     # Analytics-style endpoint for it yet.
-    "tiktok": ["views", "likes", "comments", "shares", "engagement"],
+    "tiktok": ["views", "likes", "comments", "shares", "followers", "engagement"],
     # Bluesky / AT Protocol post aggregates: like, repost, reply counts (no impressions/views).
     "bluesky": ["likes", "reposts", "replies", "follows"],
     # Threads insights: views, likes, replies, reposts; account follower growth.

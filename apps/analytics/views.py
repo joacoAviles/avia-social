@@ -312,3 +312,26 @@ def refresh_youtube(request, workspace_id, account_id):
             request, "Actualización solicitada. El trabajador consultará YouTube; vuelve a esta página en unos minutos."
         )
     return redirect("analytics:account", workspace_id=workspace.id, account_id=account.pk)
+
+
+@login_required
+@require_GET
+def growth(request: HttpRequest, workspace_id) -> HttpResponse:
+    """Follower growth for every connected network, and per account."""
+    from .growth import workspace_growth
+
+    workspace = _get_workspace(request, workspace_id)
+    days = _parse_range(request.GET.get("range"))
+    per_account, platforms, total = workspace_growth(workspace, days)
+    return render(
+        request,
+        "analytics/growth.html",
+        {
+            "workspace": workspace,
+            "days": days,
+            "ranges": RANGE_CHOICES,
+            "accounts": per_account,
+            "platforms": sorted(platforms.items()),
+            "total": total,
+        },
+    )

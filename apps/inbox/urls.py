@@ -2,11 +2,14 @@
 
 from django.urls import path
 
-from . import views
+from . import views, views_fans
 
 app_name = "inbox"
 
 urlpatterns = [
+    # Fans and first-time contacts
+    path("fans/", views_fans.fans_page, name="fans"),
+    path("<uuid:message_id>/greet/", views_fans.greet_contact, name="greet"),
     # Main inbox feed
     path("", views.inbox_feed, name="feed"),
     # Message detail + thread

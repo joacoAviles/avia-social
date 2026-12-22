@@ -395,6 +395,15 @@ class PublishEngine:
         PlatformPosts by parent Post and publishes each group.
         """
         if not getattr(settings, "AVIA_PUBLISH_ENABLED", True):
+            # Never skip silently: a disabled switch with posts waiting is the
+            # exact situation in which "nothing publishes" looks like a bug.
+            waiting = self._count_due_while_disabled()
+            if waiting:
+                logger.error(
+                    "Publishing is DISABLED (AVIA_PUBLISH_ENABLED=false): %d post(s) are due and will not be sent. "
+                    "Set AVIA_PUBLISH_ENABLED=true in .env and recreate app and worker.",
+                    waiting,
+                )
             return 0
         due_pps = self._get_due_platform_posts()
 
@@ -441,6 +450,16 @@ class PublishEngine:
         self._process_retries()
 
         return published_count
+
+    def _count_due_while_disabled(self) -> int:
+        """Count scheduled posts past due; read-only, never dispatches anything."""
+        now = timezone.now()
+        return (
+            PlatformPost.objects.filter(status=PlatformPost.Status.SCHEDULED)
+            .annotate(effective_at=Coalesce("scheduled_at", "post__scheduled_at"))
+            .filter(effective_at__lte=now)
+            .count()
+        )
 
     def _get_due_platform_posts(self):
         """Find PlatformPosts due for publishing, using Coalesce fallback."""

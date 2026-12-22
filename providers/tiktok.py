@@ -27,6 +27,11 @@ from .types import (
     RateLimitConfig,
 )
 
+
+def _stats_scope_enabled() -> bool:
+    return os.environ.get("AVIA_TIKTOK_STATS_SCOPE", "").lower() in ("1", "true", "yes")
+
+
 logger = logging.getLogger(__name__)
 
 AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
@@ -165,6 +170,11 @@ class TikTokProvider(SocialProvider):
         ]
         if self.include_analytics_scopes:
             scopes.extend(self.analytics_only_scopes)
+        # Opt-in: TikTok rejects an authorize request that names a scope the
+        # app has not been approved for, so this must stay off until
+        # ``user.info.stats`` is approved in the TikTok developer portal.
+        if _stats_scope_enabled():
+            scopes.append("user.info.stats")
         return scopes
 
     @property
@@ -260,7 +270,8 @@ class TikTokProvider(SocialProvider):
             f"{API_BASE}/user/info/",
             access_token=access_token,
             params={
-                "fields": "open_id,union_id,avatar_url,display_name",
+                "fields": "open_id,union_id,avatar_url,display_name"
+                + (",follower_count" if _stats_scope_enabled() else ""),
             },
         )
         body = resp.json()
@@ -269,7 +280,7 @@ class TikTokProvider(SocialProvider):
             platform_id=user.get("open_id", ""),
             name=user.get("display_name", ""),
             avatar_url=user.get("avatar_url"),
-            follower_count=0,
+            follower_count=int(user.get("follower_count") or 0),
             extra={"union_id": user.get("union_id")},
         )
 
@@ -664,8 +675,13 @@ class TikTokProvider(SocialProvider):
         ``video.list``. Follower totals require ``user.info.stats``, which we
         do not request, so this returns an empty metrics object.
         """
-        del access_token, date_range
-        return AccountMetrics(followers=None)
+        del date_range
+        if not _stats_scope_enabled():
+            return AccountMetrics(followers=None)
+        # With ``user.info.stats`` approved, the profile carries the total.
+        # Growth is derived from the daily snapshots of this number.
+        profile = self.get_profile(access_token)
+        return AccountMetrics(followers=profile.follower_count)
 
     # ------------------------------------------------------------------
     # Token management

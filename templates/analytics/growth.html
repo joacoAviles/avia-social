@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Crecimiento - {{ workspace.name }} - AVIA Social{% endblock %}
+{% block content %}
+<div class="max-w-4xl">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Crecimiento de seguidores</h2>
+      <p class="text-sm text-stone-500">Todas las redes juntas y cada una por separado.</p>
+    </div>
+    <div class="flex gap-2 text-[13px]">
+      {% for r in ranges %}<a href="?range={{ r }}" class="px-3 py-1 border rounded-lg {% if r == days %}bg-stone-900 text-white{% else %}border-stone-200{% endif %}">{{ r }} d</a>{% endfor %}
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 gap-4 mb-6">
+    <div class="bg-white border border-stone-200 rounded-xl p-4"><div class="text-xs text-stone-500">Seguidores totales</div><div class="text-3xl font-semibold">{{ total.current }}</div></div>
+    <div class="bg-white border border-stone-200 rounded-xl p-4"><div class="text-xs text-stone-500">Crecimiento en {{ days }} días</div>
+      <div class="text-3xl font-semibold">{% if total.tracked %}{{ total.gained|stringformat:"+d" }}{% else %}—{% endif %}</div></div>
+  </div>
+
+  <h3 class="text-sm font-semibold text-stone-700 mb-2">Por red</h3>
+  <div class="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100 mb-8">
+    {% for name, r in platforms %}
+    <div class="p-3 flex items-center"><div class="flex-1 text-sm">{{ name }} <span class="text-xs text-stone-400">{{ r.accounts }} cuenta{{ r.accounts|pluralize }}</span></div>
+      <div class="w-24 text-right text-sm">{{ r.current }}</div>
+      <div class="w-24 text-right text-sm">{% if r.tracked %}{{ r.gained|stringformat:"+d" }}{% else %}—{% endif %}</div></div>
+    {% empty %}<div class="p-4 text-sm text-stone-500">Conecta una cuenta para ver crecimiento.</div>{% endfor %}
+  </div>
+
+  <h3 class="text-sm font-semibold text-stone-700 mb-2">Por cuenta</h3>
+  <div class="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100">
+    {% for g in accounts %}
+    <div class="p-3 flex items-center"><div class="flex-1 text-sm">{{ g.account.account_name }} <span class="text-xs text-stone-400">{{ g.account.platform }}</span></div>
+      <div class="w-24 text-right text-sm">{{ g.current|default_if_none:"—" }}</div>
+      <div class="w-24 text-right text-sm">{% if g.gained is not None %}{{ g.gained|stringformat:"+d" }}{% if g.pct is not None %} ({{ g.pct }}%){% endif %}{% else %}sin historial{% endif %}</div></div>
+    {% endfor %}
+  </div>
+  <p class="text-xs text-stone-400 mt-3">El crecimiento se calcula con las capturas diarias de seguidores; una cuenta recién conectada muestra “sin historial” hasta tener al menos dos días de datos. TikTok no entrega seguidores hasta que se solicite el permiso user.info.stats.</p>
+</div>
+{% endblock %}

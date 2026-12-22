@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Fans - {{ workspace.name }} - AVIA Social{% endblock %}
+{% block content %}
+<div class="max-w-4xl">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Fans</h2>
+      <p class="text-sm text-stone-500">Quién te escribe más y quién llegó nuevo.</p>
+    </div>
+    <form method="get" class="flex gap-2 text-[13px]">
+      <select name="platform" onchange="this.form.submit()" class="border border-stone-200 rounded-lg px-2 py-1">
+        <option value="">Todas las redes</option>
+        {% for p in platforms %}<option value="{{ p }}" {% if p == platform %}selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <select name="days" onchange="this.form.submit()" class="border border-stone-200 rounded-lg px-2 py-1">
+        {% for d in periods %}<option value="{{ d }}" {% if d == days %}selected{% endif %}>{{ d }} días</option>{% endfor %}
+      </select>
+      <a href="{% url 'inbox:feed' workspace_id=workspace.id %}?type=comment" class="px-3 py-1 border border-stone-200 rounded-lg">Todos los comentarios</a>
+    </form>
+  </div>
+
+  <h3 class="text-sm font-semibold text-stone-700 mb-2">Nuevos contactos (últimos {{ new_days }} días)</h3>
+  <div class="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100 mb-8">
+    {% for p in new_contacts %}
+    <div class="p-3 flex items-start gap-3">
+      <div class="flex-1">
+        <div class="text-sm font-medium text-stone-900">{{ p.name }} <span class="text-xs text-stone-400">{{ p.platform }}</span></div>
+        <div class="text-xs text-stone-500">Primer mensaje {{ p.first_seen|timesince }} atrás · {{ p.total }} interacción{{ p.total|pluralize:"es" }}</div>
+      </div>
+      {% if p.greeted %}
+        <span class="text-xs text-green-700">✓ Saludado</span>
+      {% else %}
+        <form hx-post="{% url 'inbox:greet' workspace_id=workspace.id message_id=p.first_message_id %}" hx-swap="outerHTML" class="flex gap-2">
+          {% csrf_token %}
+          <input name="body" value="{{ p.suggested }}" class="border border-stone-200 rounded-lg px-2 py-1 text-xs w-72">
+          <button class="px-3 py-1 text-xs font-semibold text-white rounded-full" style="background: var(--primary);">Saludar</button>
+        </form>
+      {% endif %}
+    </div>
+    {% empty %}<div class="p-4 text-sm text-stone-500">Nadie nuevo en este período.</div>{% endfor %}
+  </div>
+
+  <h3 class="text-sm font-semibold text-stone-700 mb-2">Top fans (últimos {{ days }} días)</h3>
+  <div class="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100">
+    {% for f in top_fans %}
+    <div class="p-3 flex items-center gap-3">
+      <div class="w-6 text-xs text-stone-400">{{ forloop.counter }}</div>
+      <div class="flex-1 text-sm text-stone-900">{{ f.name }} <span class="text-xs text-stone-400">{{ f.platform }}</span></div>
+      <div class="text-xs text-stone-500">{{ f.comments }} comentarios · {{ f.dms }} DM · {{ f.mentions }} menciones</div>
+      <div class="text-sm font-semibold text-stone-900 w-12 text-right">{{ f.score }}</div>
+    </div>
+    {% empty %}<div class="p-4 text-sm text-stone-500">Aún no hay interacciones.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

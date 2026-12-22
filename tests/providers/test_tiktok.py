@@ -329,15 +329,32 @@ class TestGetAccountMetrics:
 class TestAccountMetricsPersistence:
     """Integration checks for TikTok's video-only analytics catalog."""
 
-    def test_tiktok_followers_are_not_persisted(self):
+    def test_tiktok_followers_are_persisted_when_reported(self):
         from apps.analytics.tasks import _account_metrics_to_dict
         from providers.types import AccountMetrics
 
-        metrics = AccountMetrics(followers=4200)
+        out = _account_metrics_to_dict(AccountMetrics(followers=4200), "tiktok")
 
-        out = _account_metrics_to_dict(metrics, "tiktok")
+        assert out["followers"] == 4200.0
 
-        assert "followers" not in out
+    def test_tiktok_without_stats_scope_reports_no_followers(self, monkeypatch):
+        from datetime import datetime
+
+        from providers.tiktok import TikTokProvider
+
+        monkeypatch.delenv("AVIA_TIKTOK_STATS_SCOPE", raising=False)
+        provider = TikTokProvider({"client_id": "c", "client_secret": "s"})
+
+        assert provider.get_account_metrics("tok", (datetime.now(), datetime.now())).followers is None
+        assert "user.info.stats" not in provider.required_scopes
+
+    def test_tiktok_stats_scope_is_opt_in(self, monkeypatch):
+        from providers.tiktok import TikTokProvider
+
+        monkeypatch.setenv("AVIA_TIKTOK_STATS_SCOPE", "true")
+        provider = TikTokProvider({"client_id": "c", "client_secret": "s"})
+
+        assert "user.info.stats" in provider.required_scopes
 
     def test_followers_not_persisted_for_platforms_without_catalog_entry(self):
         from apps.analytics.tasks import _account_metrics_to_dict
@@ -345,14 +362,14 @@ class TestAccountMetricsPersistence:
 
         metrics = AccountMetrics(followers=42)
 
-        for platform in ("facebook", "linkedin_company", "tiktok"):
+        for platform in ("facebook", "linkedin_company"):
             out = _account_metrics_to_dict(metrics, platform)
             assert "followers" not in out, f"unexpected followers leak for {platform}"
 
-    def test_tiktok_catalog_is_video_only(self):
+    def test_tiktok_post_metrics_stay_video_only(self):
         from apps.analytics.metrics import PLATFORM_METRICS, post_metrics_for
 
-        assert PLATFORM_METRICS["tiktok"] == ["views", "likes", "comments", "shares", "engagement"]
+        assert PLATFORM_METRICS["tiktok"] == ["views", "likes", "comments", "shares", "followers", "engagement"]
         assert post_metrics_for("tiktok") == ["views", "likes", "comments", "shares", "engagement"]
 
 
