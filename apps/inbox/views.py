@@ -85,6 +85,8 @@ def _group_dm_threads(messages, limit):
     seen: dict = {}
     out = []
     for m in messages:
+        if (m.extra or {}).get("direction") == "out":
+            continue  # our own side of a DM thread lives in the conversation, not the feed
         if m.message_type == InboxMessage.MessageType.DM and m.sender_handle:
             key = (m.social_account_id, m.sender_handle)
             head = seen.get(key)
@@ -114,10 +116,16 @@ def _dm_conversation(message):
         ).prefetch_related("replies")
     )
     items = []
+    synced_out = {(m.body or "").strip() for m in inbound if (m.extra or {}).get("direction") == "out"}
     for m in inbound:
+        if (m.extra or {}).get("direction") == "out":
+            items.append(("out", m, m.received_at))
+            continue
         items.append(("in", m, m.received_at))
         for r in m.replies.all():
-            if r.status == InboxReply.Status.SENT:
+            # Instagram sends our replies back to us, so a reply written here is
+            # already in the thread once synced; show it once.
+            if r.status == InboxReply.Status.SENT and (r.body or "").strip() not in synced_out:
                 items.append(("out", r, r.sent_at or r.created_at))
     items.sort(key=lambda x: x[2])
     return items

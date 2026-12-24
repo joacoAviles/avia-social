@@ -605,10 +605,11 @@ class InboxSyncEngine:
         if related_post_id:
             defaults["related_post_id"] = related_post_id
 
+        outbound = (msg.extra or {}).get("direction") == "out"
         obj, created = InboxMessage.objects.select_for_update().get_or_create(
             social_account=account,
             platform_message_id=msg.platform_message_id,
-            defaults=defaults,
+            defaults={**defaults, **({"status": InboxMessage.Status.RESOLVED} if outbound else {})},
         )
         if not created:
             defaults["extra"] = {**(obj.extra or {}), **defaults["extra"]}
@@ -618,7 +619,7 @@ class InboxSyncEngine:
             for key, value in defaults.items():
                 setattr(obj, key, value)
             obj.save(update_fields=list(defaults))
-        if created:
+        if created and not outbound:
             obj.sentiment = analyze_sentiment(obj.body)
             obj.save(update_fields=["sentiment"])
             if notify:

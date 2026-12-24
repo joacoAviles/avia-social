@@ -136,6 +136,15 @@ CALL_TIMEOUT_SECONDS = 25
 BUDGET_SECONDS = 45
 
 
+def _recipient(msg: dict, *, ours_ids: set[str]) -> dict | None:
+    """The other person in a message we sent, from its ``to`` list."""
+    for person in (msg.get("to") or {}).get("data", []) or []:
+        pid = str(person.get("id") or "")
+        if pid and pid not in ours_ids:
+            return {"id": pid, "name": person.get("username") or person.get("name") or pid}
+    return None
+
+
 def fetch_instagram_page_messages(
     request, *, base_url, page_id, owner_id, access_token, since=None, poll_state=None
 ) -> InstagramMessageBatch:
@@ -209,9 +218,9 @@ def fetch_instagram_page_messages(
             data = page(
                 f"{base_url}/{convo_id}/messages",
                 {
-                    "fields": "id,message,from,created_time"
+                    "fields": "id,message,from,to,created_time"
                     if message_limit <= LIGHT_FIELDS_BELOW
-                    else "id,message,from,created_time,attachments"
+                    else "id,message,from,to,created_time,attachments"
                 },
                 message_after,
                 message_limit,
@@ -238,11 +247,30 @@ def fetch_instagram_page_messages(
             sender = msg.get("from") or {}
             sender_id = str(sender.get("id") or "")
             stamp = message_timestamp(msg.get("created_time"))
-            if not sender_id or sender_id in {str(owner_id), str(page_id)} or msg.get("is_echo"):
+            ours = sender_id in {str(owner_id), str(page_id)} or bool(msg.get("is_echo"))
+            if not sender_id or (ours and not _recipient(msg, ours_ids={str(owner_id), str(page_id)})):
                 continue
             # The sync engine's high-water mark includes comments. A newer
             # comment must never hide an older DM after a failed DM poll.
             if not msg.get("id") or stamp is None:
+                continue
+            if ours:
+                # Our own side of the thread, kept so a conversation reads as a
+                # conversation. Marked outbound: never unread, never notifies.
+                person = _recipient(msg, ours_ids={str(owner_id), str(page_id)})
+                extra = dm_extra(msg, sender_id=person["id"], conversation_id=str(convo_id))
+                extra["direction"] = "out"
+                messages.append(
+                    InboxMessage(
+                        platform_message_id=str(msg["id"]),
+                        sender_id=person["id"],
+                        sender_name=person["name"],
+                        text=msg.get("message") or "",
+                        timestamp=stamp,
+                        message_type="dm",
+                        extra=extra,
+                    )
+                )
                 continue
             messages.append(
                 InboxMessage(

@@ -59,7 +59,11 @@ def _identity():
 
 
 def _base(workspace):
-    return InboxMessage.objects.for_workspace(workspace.id).annotate(identity=_identity())
+    return (
+        InboxMessage.objects.for_workspace(workspace.id)
+        .exclude(extra__has_key="direction")
+        .annotate(identity=_identity())
+    )
 
 
 def _score(comments: int, dms: int, mentions: int) -> int:
