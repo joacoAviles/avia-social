@@ -44,3 +44,23 @@ def test_listing_timeout_does_not_raise():
         request, base_url="https://x", page_id="p", owner_id="o", access_token="t"
     )
     assert list(batch) == [] and batch.poll_state is not None
+
+
+def test_listing_timeout_halves_next_page_size():
+    import httpx
+
+    from providers import meta_messaging as mm
+
+    seen = []
+
+    def request(method, url, **kwargs):
+        seen.append(kwargs["params"]["limit"])
+        raise httpx.ReadTimeout("slow")
+
+    state = {}
+    for _ in range(4):
+        batch = mm.fetch_instagram_page_messages(
+            request, base_url="https://g", page_id="p", owner_id="o", access_token="t", poll_state=state
+        )
+        state = batch.poll_state
+    assert seen == [20, 10, 5, 2]

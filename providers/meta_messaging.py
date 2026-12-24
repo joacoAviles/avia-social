@@ -154,6 +154,9 @@ def fetch_instagram_page_messages(
     conversations = list(state.get("conversations") or [])
     conversation_after = state.get("conversation_after")
     message_after = state.get("message_after")
+    # A listing that times out is retried smaller on the next cycle (20 -> 10 -> 5
+    # -> 2 -> 1) instead of repeating the same call that Meta cannot answer.
+    list_limit = max(1, min(int(state.get("conversation_limit") or CONVERSATIONS_PER_PAGE), CONVERSATIONS_PER_PAGE))
     listed_conversations = bool(conversations or conversation_after)
     seen_conversation_cursors = {conversation_after} if conversation_after else set()
     seen_message_cursors = {message_after} if message_after else set()
@@ -190,7 +193,7 @@ def fetch_instagram_page_messages(
                     f"{base_url}/{page_id}/conversations",
                     {"platform": "instagram", "fields": "id"},
                     conversation_after,
-                    CONVERSATIONS_PER_PAGE,
+                    list_limit,
                 )
                 conversations = [str(convo["id"]) for convo in data.get("data", []) if convo.get("id")]
                 conversation_after = next_cursor(data, seen_conversation_cursors)
@@ -208,6 +211,8 @@ def fetch_instagram_page_messages(
             # cycle; raising would discard every message gathered so far and
             # leave the inbox stuck on the same slow call forever.
             logger.warning("Instagram DM poll timed out; will resume from the saved cursor")
+            if not conversations:
+                list_limit = max(1, list_limit // 2)
             timed_out = True
             continue
 
@@ -245,6 +250,7 @@ def fetch_instagram_page_messages(
             "conversations": conversations,
             "conversation_after": conversation_after,
             "message_after": message_after,
+            "conversation_limit": list_limit,
         }
     return InstagramMessageBatch(messages, poll_state=continuation)
 
