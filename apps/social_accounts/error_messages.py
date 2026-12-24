@@ -7,6 +7,8 @@ need different advice when a health check fails than when a post's first
 comment fails.
 """
 
+import json
+import re
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
@@ -351,12 +353,44 @@ def classify_webhook_failure(exc: Exception) -> WebhookFailure:
     return WebhookFailure(message=message, needs_reconnect=kind == _RECONNECT)
 
 
+_USER_MSG_RE = re.compile(r'"error_user_msg"\s*:\s*"((?:[^"\\]|\\.)*)')
+
+
+def platform_user_message(exc: Exception) -> str:
+    """The platform's own end-user sentence from a Graph error, or ``""``.
+
+    Meta fills ``error_user_msg`` for the person who triggered the call ("The
+    image's aspect ratio is not supported ..."), unlike ``message`` and the
+    trace ids, which are for developers. The error text we hold is cut at 500
+    characters, so the JSON is usually unparseable and the field is lifted out
+    with a pattern instead.
+    """
+    match = _USER_MSG_RE.search(str(exc))
+    if not match:
+        return ""
+    raw = match.group(1)
+    try:
+        text = json.loads(f'"{raw}"')
+    except ValueError:
+        text = raw
+    text = " ".join(text.split())
+    return text[:300] if text and _is_user_safe(text) else ""
+
+
 def friendly_publish_error(exc: Exception) -> str:
     """Map a failed publish to a message safe to show a user.
 
     The raw text is not lost: every publish failure writes a PublishLog row
     carrying ``error_message`` before the post is marked failed.
+
+    A rejection keeps the generic sentence but adds what the platform itself
+    told the user, because "The platform rejected this post." alone hid a
+    fixable cause (an unsupported image ratio) for days.
     """
+    if _classify(exc) == _REJECTED:
+        detail = platform_user_message(exc)
+        if detail:
+            return f"{PUBLISH_REJECTED_MESSAGE} {detail}"
     return _friendly(
         exc,
         {
