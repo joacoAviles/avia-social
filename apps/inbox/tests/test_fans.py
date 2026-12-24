@@ -22,7 +22,7 @@ def _msg(ws, acct, pm, who, kind, ago_days, handle=""):
 
 @pytest.mark.django_db
 def test_top_fans_weights_dms_over_comments(inbox_workspace, inbox_account):
-    C, D = InboxMessage.MessageType.COMMENT, InboxMessage.MessageType.DM
+    C, D = InboxMessage.MessageType.COMMENT, InboxMessage.MessageType.DM  # noqa: N806
     _msg(inbox_workspace, inbox_account, "1", "Ana", C, 1, "ana")
     _msg(inbox_workspace, inbox_account, "2", "Ana", C, 2, "ana")
     _msg(inbox_workspace, inbox_account, "3", "Beto", D, 1, "beto")
@@ -42,7 +42,7 @@ def test_top_fans_respects_window(inbox_workspace, inbox_account):
 
 @pytest.mark.django_db
 def test_new_contacts_excludes_people_seen_before(inbox_workspace, inbox_account):
-    C = InboxMessage.MessageType.COMMENT
+    C = InboxMessage.MessageType.COMMENT  # noqa: N806
     _msg(inbox_workspace, inbox_account, "1", "Vieja", C, 40, "vieja")
     _msg(inbox_workspace, inbox_account, "2", "Vieja", C, 1, "vieja")
     first = _msg(inbox_workspace, inbox_account, "3", "Nueva", C, 3, "nueva")
@@ -85,7 +85,7 @@ def test_fans_and_growth_pages_render(client, inbox_workspace, inbox_account, or
 def test_dms_are_grouped_per_person_and_conversation_is_chronological(inbox_workspace, inbox_account):
     from apps.inbox.views import _dm_conversation, _group_dm_threads
 
-    D, C = InboxMessage.MessageType.DM, InboxMessage.MessageType.COMMENT
+    D, C = InboxMessage.MessageType.DM, InboxMessage.MessageType.COMMENT  # noqa: N806
     old = _msg(inbox_workspace, inbox_account, "1", "Ana", D, 3, "ana")
     _msg(inbox_workspace, inbox_account, "2", "Ana", D, 2, "ana")
     new = _msg(inbox_workspace, inbox_account, "3", "Ana", D, 1, "ana")

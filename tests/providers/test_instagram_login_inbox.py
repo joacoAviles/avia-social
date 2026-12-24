@@ -27,8 +27,18 @@ def test_dm_poll_skips_own_messages_and_keeps_sender_id():
                 "id": "c1",
                 "messages": {
                     "data": [
-                        {"id": "m1", "message": "hola", "from": {"id": "222"}, "created_time": "2026-12-01T10:00:00+0000"},
-                        {"id": "m2", "message": "gracias", "from": {"id": "111"}, "created_time": "2026-12-01T10:01:00+0000"},
+                        {
+                            "id": "m1",
+                            "message": "hola",
+                            "from": {"id": "222"},
+                            "created_time": "2026-12-01T10:00:00+0000",
+                        },
+                        {
+                            "id": "m2",
+                            "message": "gracias",
+                            "from": {"id": "111"},
+                            "created_time": "2026-12-01T10:01:00+0000",
+                        },
                     ]
                 },
             }

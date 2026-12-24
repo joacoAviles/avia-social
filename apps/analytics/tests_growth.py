@@ -24,8 +24,12 @@ def _snap(acct, ago, value):
 @pytest.mark.django_db
 def test_growth_is_last_minus_first(workspace):
     a = SocialAccount.objects.create(
-        workspace=workspace, platform="instagram_login", account_platform_id="1", account_name="ig",
-        oauth_access_token="t", connection_status=SocialAccount.ConnectionStatus.CONNECTED,
+        workspace=workspace,
+        platform="instagram_login",
+        account_platform_id="1",
+        account_name="ig",
+        oauth_access_token="t",
+        connection_status=SocialAccount.ConnectionStatus.CONNECTED,
     )
     _snap(a, 10, 100)
     _snap(a, 0, 130)
@@ -36,8 +40,12 @@ def test_growth_is_last_minus_first(workspace):
 @pytest.mark.django_db
 def test_single_snapshot_has_no_growth(workspace):
     a = SocialAccount.objects.create(
-        workspace=workspace, platform="instagram_login", account_platform_id="1", account_name="ig",
-        oauth_access_token="t", connection_status=SocialAccount.ConnectionStatus.CONNECTED,
+        workspace=workspace,
+        platform="instagram_login",
+        account_platform_id="1",
+        account_name="ig",
+        oauth_access_token="t",
+        connection_status=SocialAccount.ConnectionStatus.CONNECTED,
     )
     _snap(a, 0, 50)
     assert account_growth(a, 30).gained is None
@@ -47,8 +55,12 @@ def test_single_snapshot_has_no_growth(workspace):
 def test_workspace_totals_sum_platforms(workspace):
     for i, (plat, start, end) in enumerate([("instagram_login", 100, 110), ("facebook", 200, 190)]):
         a = SocialAccount.objects.create(
-            workspace=workspace, platform=plat, account_platform_id=str(i), account_name=plat,
-            oauth_access_token="t", connection_status=SocialAccount.ConnectionStatus.CONNECTED,
+            workspace=workspace,
+            platform=plat,
+            account_platform_id=str(i),
+            account_name=plat,
+            oauth_access_token="t",
+            connection_status=SocialAccount.ConnectionStatus.CONNECTED,
         )
         _snap(a, 5, start)
         _snap(a, 0, end)
@@ -65,8 +77,12 @@ def test_summary_adds_networks_and_recomputes_engagement(workspace, monkeypatch)
     for i, plat in enumerate(["instagram_login", "facebook"]):
         accts.append(
             SocialAccount.objects.create(
-                workspace=workspace, platform=plat, account_platform_id=str(i), account_name=plat,
-                oauth_access_token="t", connection_status=SocialAccount.ConnectionStatus.CONNECTED,
+                workspace=workspace,
+                platform=plat,
+                account_platform_id=str(i),
+                account_name=plat,
+                oauth_access_token="t",
+                connection_status=SocialAccount.ConnectionStatus.CONNECTED,
             )
         )
     data = {
@@ -91,8 +107,12 @@ def test_summary_page_renders(client, workspace, org_owner, monkeypatch):
         user=org_owner, workspace=workspace, workspace_role=WorkspaceMembership.WorkspaceRole.OWNER
     )
     SocialAccount.objects.create(
-        workspace=workspace, platform="instagram_login", account_platform_id="1", account_name="ig",
-        oauth_access_token="t", connection_status=SocialAccount.ConnectionStatus.CONNECTED,
+        workspace=workspace,
+        platform="instagram_login",
+        account_platform_id="1",
+        account_name="ig",
+        oauth_access_token="t",
+        connection_status=SocialAccount.ConnectionStatus.CONNECTED,
     )
     monkeypatch.setattr(summary, "_account_values", lambda a, d: {"views": (10, 5)})
     client.force_login(org_owner)

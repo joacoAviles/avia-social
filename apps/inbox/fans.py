@@ -171,7 +171,11 @@ def greeting_text(fan_name: str, account_name: str = "") -> str:
     """Default welcome message; the operator edits it before sending."""
     first = (fan_name or "").split(" ")[0].lstrip("@")
     base = f"¡Hola {first}! Gracias por escribirnos"
-    return f"{base} en {account_name}. ¿En qué te podemos ayudar?" if account_name else f"{base}. ¿En qué te podemos ayudar?"
+    return (
+        f"{base} en {account_name}. ¿En qué te podemos ayudar?"
+        if account_name
+        else f"{base}. ¿En qué te podemos ayudar?"
+    )
 
 
 _ = Value  # keep the import used by tooling that scans for ORM helpers

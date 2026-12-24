@@ -92,7 +92,7 @@ api = NinjaAPI(
     # auth means no session cookie is involved, so CSRF doesn't apply.
 )
 
-from apps.avia_brand.api import router as brand_router
+from apps.avia_brand.api import router as brand_router  # noqa: E402
 
 api.add_router("/brand", brand_router)
 api.add_router("/me", me_router)

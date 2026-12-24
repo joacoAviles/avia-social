@@ -1143,7 +1143,6 @@ def shared_tag_autocomplete(request):
     return JsonResponse(sorted(all_tags)[:20], safe=False)
 
 
-
 def instagram_image(request, token):
     """Public, signed JPEG rendition of an image asset for Instagram to fetch."""
     from django.core import signing

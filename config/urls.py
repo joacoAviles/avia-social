@@ -7,9 +7,9 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.static import serve
 
-from apps.avia_brand import legal
 from apps.accounts.views import health_check
 from apps.api.api import api as agent_api
+from apps.avia_brand import legal
 from apps.oauth_server import views as oauth_views
 
 logger = logging.getLogger(__name__)
