@@ -1,0 +1,26 @@
+{% load analytics_extras %}
+<h3 class="text-sm font-semibold text-stone-700 mb-2 mt-6">{{ title }}</h3>
+<div class="bg-white border border-stone-200 rounded-xl overflow-x-auto">
+  <table class="w-full text-sm">
+    <thead class="text-xs text-stone-500 border-b border-stone-100">
+      <tr><th class="text-left p-3">{{ title }}</th><th class="p-3 text-right">Seguidores</th><th class="p-3 text-right">Nuevos</th>
+        {% for key, label in columns %}<th class="p-3 text-right">{{ label }}</th>{% endfor %}
+        <th class="p-3 text-right">Interacción</th></tr>
+    </thead>
+    <tbody class="divide-y divide-stone-100">
+      {% for r in items %}
+      <tr><td class="p-3">{{ r.label }}{% if r.accounts > 1 %} <span class="text-xs text-stone-400">{{ r.accounts }} cuentas</span>{% endif %}</td>
+        <td class="p-3 text-right">{{ r.followers }}</td>
+        <td class="p-3 text-right">{% if r.new_followers is not None %}{{ r.new_followers|stringformat:"+d" }}{% else %}—{% endif %}</td>
+        {% for key, label in columns %}<td class="p-3 text-right">{% if key in r.current %}{{ r|metric:key|floatformat:0 }}{% else %}—{% endif %}</td>{% endfor %}
+        <td class="p-3 text-right">{% if r.engagement is not None %}{{ r.engagement }}%{% else %}—{% endif %}</td></tr>
+      {% endfor %}
+      {% if show_total %}
+      <tr class="font-semibold bg-stone-50"><td class="p-3">Total</td><td class="p-3 text-right">{{ total.followers }}</td>
+        <td class="p-3 text-right">{% if total.new_followers is not None %}{{ total.new_followers|stringformat:"+d" }}{% else %}—{% endif %}</td>
+        {% for key, label in columns %}<td class="p-3 text-right">{% if key in total.current %}{{ total|metric:key|floatformat:0 }}{% else %}—{% endif %}</td>{% endfor %}
+        <td class="p-3 text-right">{% if total.engagement is not None %}{{ total.engagement }}%{% else %}—{% endif %}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>

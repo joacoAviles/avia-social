@@ -335,3 +335,28 @@ def growth(request: HttpRequest, workspace_id) -> HttpResponse:
             "total": total,
         },
     )
+
+
+@login_required
+@require_GET
+def summary(request: HttpRequest, workspace_id) -> HttpResponse:
+    """Every connected network added together, then split per network and account."""
+    from .summary import COLUMNS, LABELS, build_summary
+
+    workspace = _get_workspace(request, workspace_id)
+    days = _parse_range(request.GET.get("range"))
+    total, platforms, rows, failed = build_summary(workspace, days)
+    return render(
+        request,
+        "analytics/summary.html",
+        {
+            "workspace": workspace,
+            "days": days,
+            "ranges": RANGE_CHOICES,
+            "columns": [(c, LABELS[c]) for c in COLUMNS],
+            "total": total,
+            "platforms": platforms,
+            "rows": rows,
+            "failed": failed,
+        },
+    )

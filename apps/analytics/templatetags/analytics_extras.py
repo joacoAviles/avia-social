@@ -140,3 +140,14 @@ def strip_leading_at(value) -> str:
         return ""
     s = str(value)
     return s[1:] if s.startswith("@") else s
+
+
+@register.filter
+def metric(row, key):
+    """A summed column of a summary row (0 when the network reports none)."""
+    return row.current.get(key, 0)
+
+
+@register.filter
+def delta_of(row, key):
+    return row.delta(key)

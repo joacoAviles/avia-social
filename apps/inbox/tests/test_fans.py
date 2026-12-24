@@ -79,3 +79,22 @@ def test_fans_and_growth_pages_render(client, inbox_workspace, inbox_account, or
     assert r.status_code == 200 and b"Nueva" in r.content and b"Saludar" in r.content
     g = client.get(f"/workspace/{inbox_workspace.id}/analytics/growth/")
     assert g.status_code == 200 and b"Crecimiento" in g.content
+
+
+@pytest.mark.django_db
+def test_dms_are_grouped_per_person_and_conversation_is_chronological(inbox_workspace, inbox_account):
+    from apps.inbox.views import _dm_conversation, _group_dm_threads
+
+    D, C = InboxMessage.MessageType.DM, InboxMessage.MessageType.COMMENT
+    old = _msg(inbox_workspace, inbox_account, "1", "Ana", D, 3, "ana")
+    _msg(inbox_workspace, inbox_account, "2", "Ana", D, 2, "ana")
+    new = _msg(inbox_workspace, inbox_account, "3", "Ana", D, 1, "ana")
+    _msg(inbox_workspace, inbox_account, "4", "Beto", D, 1, "beto")
+    _msg(inbox_workspace, inbox_account, "5", "Cami", C, 1, "cami")
+    qs = InboxMessage.objects.for_workspace(inbox_workspace.id)
+    rows = _group_dm_threads(list(qs), 50)
+    assert len(rows) == 3  # Ana, Beto, Cami
+    ana = next(r for r in rows if r.sender_handle == "ana")
+    assert ana.id == new.id and ana.thread_count == 3
+    convo = _dm_conversation(new)
+    assert [c[1].id for c in convo][0] == old.id and len(convo) == 3

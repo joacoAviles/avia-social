@@ -61,6 +61,20 @@
 
     <!-- Message body + thread -->
     <div class="flex-1 {% if message.social_account.platform == 'youtube' %}min-h-0{% endif %} overflow-y-auto px-5 py-4">
+        {% if conversation|length > 1 %}
+        <!-- Whole DM conversation with this person, oldest first -->
+        <div class="space-y-2 mb-4">
+            <p class="text-[11px] uppercase tracking-wide text-stone-400">Conversación completa</p>
+            {% for side, item, when in conversation %}
+            <div class="flex {% if side == 'out' %}justify-end{% endif %}">
+                <div class="max-w-[80%] rounded-xl px-3 py-2 text-[13px] {% if side == 'out' %}bg-orange-50 text-stone-800{% else %}bg-stone-100 text-stone-800{% endif %}">
+                    <p class="whitespace-pre-wrap">{{ item.body }}</p>
+                    <p class="text-[10px] text-stone-400 mt-1">{{ when|date:"j M Y, H:i" }}</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
         <!-- Original message -->
         <div class="bg-stone-50 rounded-xl p-4 mb-4 border border-stone-100">
             <div class="flex items-center gap-2 mb-2">

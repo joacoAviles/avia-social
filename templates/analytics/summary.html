@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load analytics_extras %}
+{% block title %}Resumen de todas las redes - {{ workspace.name }} - AVIA Social{% endblock %}
+{% block content %}
+<div class="max-w-6xl">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Todas las redes, sumadas</h2>
+      <p class="text-sm text-stone-500">Últimos {{ days }} días contra los {{ days }} anteriores. <a class="underline" href="{% url 'analytics:growth' workspace_id=workspace.id %}">Crecimiento</a> · <a class="underline" href="{% url 'analytics:index' workspace_id=workspace.id %}">Una cuenta</a></p>
+    </div>
+    <div class="flex gap-2 text-[13px]">
+      {% for r in ranges %}<a href="?range={{ r }}" class="px-3 py-1 border rounded-lg {% if r == days %}bg-stone-900 text-white{% else %}border-stone-200{% endif %}">{{ r }} d</a>{% endfor %}
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+    <div class="bg-white border border-stone-200 rounded-xl p-4"><div class="text-xs text-stone-500">Seguidores</div><div class="text-2xl font-semibold">{{ total.followers }}</div></div>
+    <div class="bg-white border border-stone-200 rounded-xl p-4"><div class="text-xs text-stone-500">Nuevos seguidores</div><div class="text-2xl font-semibold">{% if total.new_followers is not None %}{{ total.new_followers|stringformat:"+d" }}{% else %}—{% endif %}</div></div>
+    {% for key, label in columns %}{% if key == "views" or key == "reach" %}
+    <div class="bg-white border border-stone-200 rounded-xl p-4"><div class="text-xs text-stone-500">{{ label }}</div>
+      <div class="text-2xl font-semibold">{{ total|metric:key|floatformat:0 }}</div>
+      <div class="text-xs text-stone-400">{% with d=total|delta_of:key %}{% if d is not None %}{{ d|stringformat:"+.1f" }}% vs. período anterior{% endif %}{% endwith %}</div></div>
+    {% endif %}{% endfor %}
+  </div>
+
+  {% include "analytics/_summary_table.html" with title="Por red" items=platforms show_total=True %}
+  {% include "analytics/_summary_table.html" with title="Por cuenta" items=rows show_total=False %}
+
+  {% if failed %}<p class="text-xs text-red-600 mt-3">No se pudieron leer las métricas de: {{ failed|join:", " }}.</p>{% endif %}
+  <p class="text-xs text-stone-400 mt-3">Cada red nombra distinto lo mismo (likes/reacciones, comentarios/respuestas, vistas/impresiones); aquí se suman en una sola columna. La tasa de interacción se recalcula con los totales, nunca se promedian porcentajes. Una red sin dato muestra “—”: TikTok y otras redes no entregan todas las métricas.</p>
+</div>
+{% endblock %}

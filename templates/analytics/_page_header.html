@@ -6,6 +6,10 @@
             <h1 style="font-size: 1.5rem; font-weight: 600; color: var(--neutral-900); letter-spacing: -0.01em;">Analytics</h1>
             <p style="font-size: 0.8125rem; color: var(--text-tertiary); margin-top: 2px;">Performance across your connected channels.</p>
         </div>
+        <div style="display: flex; gap: 8px;">
+            <a href="{% url 'analytics:summary' workspace_id=workspace.id %}" style="padding: 6px 14px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 600;">Todas las redes</a>
+            <a href="{% url 'analytics:growth' workspace_id=workspace.id %}" style="padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; font-weight: 600;">Crecimiento</a>
+        </div>
     </div>
 
     {# Control row #}

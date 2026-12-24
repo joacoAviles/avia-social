@@ -61,6 +61,7 @@ def _detail_context(workspace, message, *, actor=None):
     return {
         "workspace": workspace,
         "message": message,
+        "conversation": _dm_conversation(message),
         "thread": thread,
         "draft_replies": draft_replies,
         "child_messages": child_messages,
@@ -73,6 +74,53 @@ def _detail_context(workspace, message, *, actor=None):
         "attachments": message.attachments,
         "reply_eligibility": inbox_services.reply_eligibility(message, origin="web_inbox", actor=actor),
     }
+
+
+def _group_dm_threads(messages, limit):
+    """One row per person for DMs; comments and mentions stay one per row.
+
+    ``messages`` arrives newest first. The newest DM of each person represents
+    the thread, and carries how many messages and how many unread it holds.
+    """
+    seen: dict = {}
+    out = []
+    for m in messages:
+        if m.message_type == InboxMessage.MessageType.DM and m.sender_handle:
+            key = (m.social_account_id, m.sender_handle)
+            head = seen.get(key)
+            unread = 1 if m.status == InboxMessage.Status.UNREAD else 0
+            if head is not None:
+                head.thread_count += 1
+                head.thread_unread += unread
+                continue
+            m.thread_count = 1
+            m.thread_unread = unread
+            seen[key] = m
+        out.append(m)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _dm_conversation(message):
+    """The whole DM exchange with this person, oldest first, with our replies."""
+    if message.message_type != InboxMessage.MessageType.DM or not message.sender_handle:
+        return []
+    inbound = list(
+        InboxMessage.objects.filter(
+            social_account=message.social_account,
+            message_type=InboxMessage.MessageType.DM,
+            sender_handle=message.sender_handle,
+        ).prefetch_related("replies")
+    )
+    items = []
+    for m in inbound:
+        items.append(("in", m, m.received_at))
+        for r in m.replies.all():
+            if r.status == InboxReply.Status.SENT:
+                items.append(("out", r, r.sent_at or r.created_at))
+    items.sort(key=lambda x: x[2])
+    return items
 
 
 def _get_workspace(request, workspace_id):
@@ -144,7 +192,11 @@ def inbox_feed(request, workspace_id):
     if q:
         qs = qs.filter(Q(body__icontains=q) | Q(sender_name__icontains=q) | Q(sender_handle__icontains=q))
 
-    messages = qs[:MESSAGES_PER_PAGE]
+    if request.GET.get("flat"):
+        messages = qs[:MESSAGES_PER_PAGE]
+    else:
+        # Fetch deeper than one page so grouping 50 rows still has 50 people.
+        messages = _group_dm_threads(qs[: MESSAGES_PER_PAGE * 10], MESSAGES_PER_PAGE)
 
     # SLA config for countdown display
     sla_config = InboxSLAConfig.objects.filter(workspace=workspace, is_active=True).first()

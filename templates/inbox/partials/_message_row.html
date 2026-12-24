@@ -44,6 +44,7 @@
         <div class="flex items-center gap-1.5 mt-1.5">
             <!-- Type badge -->
             <span class="badge-pill badge-type">{{ message.get_message_type_display }}</span>
+            {% if message.thread_count > 1 %}<span class="badge-pill badge-type">{{ message.thread_count }} mensajes{% if message.thread_unread %} · {{ message.thread_unread }} sin leer{% endif %}</span>{% endif %}
             <!-- Status badge -->
             <span class="badge-pill badge-status-{{ message.status }}">{{ message.get_status_display }}</span>
             <!-- Sentiment badge -->
