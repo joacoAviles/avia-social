@@ -1141,3 +1141,25 @@ def shared_tag_autocomplete(request):
             if query in tag.lower():
                 all_tags.add(tag)
     return JsonResponse(sorted(all_tags)[:20], safe=False)
+
+
+
+def instagram_image(request, token):
+    """Public, signed JPEG rendition of an image asset for Instagram to fetch."""
+    from django.core import signing
+    from django.http import Http404, HttpResponse
+
+    from . import instagram_image as ig
+
+    try:
+        asset_id = ig.unsign_asset(token)
+    except signing.BadSignature:
+        raise Http404 from None
+    asset = MediaAsset.objects.filter(id=asset_id).first()
+    if asset is None or not asset.file:
+        raise Http404
+    with asset.file.open("rb") as handle:
+        body = ig.to_instagram_jpeg(handle)
+    response = HttpResponse(body, content_type="image/jpeg")
+    response["Cache-Control"] = "public, max-age=3600"
+    return response

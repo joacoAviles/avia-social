@@ -789,6 +789,7 @@ class PublishEngine:
         # at upload, so providers can route on what the file *is* rather than on
         # a storage-key extension copied from the client-declared filename.
         media_types = []
+        asset_ids = []
         temp_files = []
         # Owned locally only when the caller didn't hand us a post-level cache
         # (the retry path); ``owns_cache`` decides who cleans it up.
@@ -833,6 +834,7 @@ class PublishEngine:
                     url = f"{app_url}{url}"
                 media_urls.append(url)
                 media_types.append(asset.media_type)
+                asset_ids.append(asset.id)
 
                 if needs_local_media:
                     media_files.append(media_cache.path_for(asset))
@@ -900,6 +902,15 @@ class PublishEngine:
                 media_count=usable_attachments,
                 first_media_type=first_media_type,
             )
+
+            if platform.startswith("instagram") and post_type != PostType.STORY and app_url:
+                # Meta refuses non-JPEG photos and ratios outside 4:5 - 1.91:1
+                # (error 36003/2207009). Serve a corrected copy instead.
+                from apps.media_library.instagram_image import sign_asset
+
+                for i, kind in enumerate(media_types):
+                    if kind == "image":
+                        media_urls[i] = f"{app_url}/media/ig/{sign_asset(asset_ids[i])}.jpg"
 
             content = PublishContent(
                 text=platform_post.effective_caption or "",

@@ -13,6 +13,8 @@ import time
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
+import httpx
+
 from .exceptions import APIError, MessagingError, OAuthError, RateLimitError, TokenExpiredError
 from .types import InboxMessage
 
@@ -124,6 +126,15 @@ def meta_subscription_needs_reconnect(exc: Exception) -> bool:
     return isinstance(error, str) and error in {"invalid_token", "invalid_grant", "ExpiredToken", "InvalidToken"}
 
 
+# Meta's conversations edge is slow on large inboxes: 100 per page regularly
+# exceeded the old 10s read timeout, so the poll failed every cycle and the
+# inbox stopped moving. Smaller pages, a longer per-call allowance.
+CONVERSATIONS_PER_PAGE = 20
+MESSAGES_PER_PAGE = 25
+CALL_TIMEOUT_SECONDS = 25
+BUDGET_SECONDS = 45
+
+
 def fetch_instagram_page_messages(
     request, *, base_url, page_id, owner_id, access_token, since=None, poll_state=None
 ) -> InstagramMessageBatch:
@@ -147,9 +158,9 @@ def fetch_instagram_page_messages(
     seen_conversation_cursors = {conversation_after} if conversation_after else set()
     seen_message_cursors = {message_after} if message_after else set()
 
-    def page(url, params, after):
+    def page(url, params, after, limit):
         nonlocal remaining_calls
-        query = {**params, "limit": 100}
+        query = {**params, "limit": limit}
         if after:
             query["after"] = after
         remaining_calls -= 1
@@ -158,7 +169,7 @@ def fetch_instagram_page_messages(
             url,
             access_token=access_token,
             params=query,
-            timeout=max(0.1, min(20 - (time.monotonic() - started), 10)),
+            timeout=max(0.1, min(BUDGET_SECONDS - (time.monotonic() - started), CALL_TIMEOUT_SECONDS)),
         ).json()
 
     def next_cursor(data, seen):
@@ -169,25 +180,37 @@ def fetch_instagram_page_messages(
         seen.add(after)
         return after
 
-    while remaining_calls and time.monotonic() - started < 20:
-        if not conversations:
-            if listed_conversations and not conversation_after:
-                break
+    timed_out = False
+    while remaining_calls and time.monotonic() - started < BUDGET_SECONDS and not timed_out:
+        try:
+            if not conversations:
+                if listed_conversations and not conversation_after:
+                    break
+                data = page(
+                    f"{base_url}/{page_id}/conversations",
+                    {"platform": "instagram", "fields": "id"},
+                    conversation_after,
+                    CONVERSATIONS_PER_PAGE,
+                )
+                conversations = [str(convo["id"]) for convo in data.get("data", []) if convo.get("id")]
+                conversation_after = next_cursor(data, seen_conversation_cursors)
+                listed_conversations = True
+                continue
+            convo_id = conversations[0]
             data = page(
-                f"{base_url}/{page_id}/conversations",
-                {"platform": "instagram", "fields": "id"},
-                conversation_after,
+                f"{base_url}/{convo_id}/messages",
+                {"fields": "id,message,from,created_time,attachments"},
+                message_after,
+                MESSAGES_PER_PAGE,
             )
-            conversations = [str(convo["id"]) for convo in data.get("data", []) if convo.get("id")]
-            conversation_after = next_cursor(data, seen_conversation_cursors)
-            listed_conversations = True
+        except httpx.TimeoutException:
+            # Keep what was already read and resume from the same cursor next
+            # cycle; raising would discard every message gathered so far and
+            # leave the inbox stuck on the same slow call forever.
+            logger.warning("Instagram DM poll timed out; will resume from the saved cursor")
+            timed_out = True
             continue
-        convo_id = conversations[0]
-        data = page(
-            f"{base_url}/{convo_id}/messages",
-            {"fields": "id,message,from,created_time,attachments"},
-            message_after,
-        )
+
         for msg in data.get("data", []):
             sender = msg.get("from") or {}
             sender_id = str(sender.get("id") or "")

@@ -14,7 +14,10 @@ from apps.oauth_server import views as oauth_views
 
 logger = logging.getLogger(__name__)
 
+from apps.media_library import views as media_views  # noqa: E402
+
 urlpatterns = [
+    path("media/ig/<str:token>.jpg", media_views.instagram_image, name="instagram_image"),
     path("terms/", legal.terms, name="legal_terms"),
     path("privacy/", legal.privacy, name="legal_privacy"),
     path("welcome/", include("apps.avia_brand.welcome_urls")),

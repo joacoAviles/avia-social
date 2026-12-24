@@ -78,7 +78,9 @@ class UrlOnlyProvidersSkipDownloadTest(SimpleTestCase):
         download.assert_not_called()
         _token, content = provider.publish_post.call_args.args
         assert content.media_files == []
-        assert content.media_urls == ["https://cdn.example/a.jpg"]
+        # Instagram is pointed at our signed JPEG rendition (ratio-safe), not the raw upload.
+        assert len(content.media_urls) == 1
+        assert "/media/ig/" in content.media_urls[0] and content.media_urls[0].endswith(".jpg")
 
     @patch("apps.publisher.engine.download_to_path")
     @patch("apps.publisher.engine.get_provider")

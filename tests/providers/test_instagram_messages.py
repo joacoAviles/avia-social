@@ -316,7 +316,7 @@ def test_time_capped_poll_keeps_the_unvisited_conversation():
     def request(method, url, **kwargs):
         if url.endswith("/conversations"):
             return response({"data": [{"id": "first"}, {"id": "later"}]})
-        clock[0] = 21
+        clock[0] = 46
         return response({"data": []})
 
     first = provider()
