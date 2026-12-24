@@ -65,3 +65,40 @@ def test_listing_timeout_halves_next_page_size():
         )
         state = batch.poll_state
     assert seen == [20, 10, 5, 2]
+
+
+def test_message_timeout_shrinks_then_skips_conversation():
+    import httpx
+
+    from providers import meta_messaging as mm
+
+    calls = []
+
+    class Resp:
+        def __init__(self, data):
+            self._d = data
+
+        def json(self):
+            return self._d
+
+    def request(method, url, **kwargs):
+        calls.append((url.rsplit("/", 1)[-1], kwargs["params"]["limit"], kwargs["params"]["fields"], url))
+        if url.endswith("/conversations"):
+            return Resp({"data": [{"id": "c1"}, {"id": "c2"}], "paging": {}})
+        if "/c1/" in url:
+            raise httpx.ReadTimeout("slow")
+        return Resp({"data": [], "paging": {}})
+
+    state = {}
+    for _ in range(8):
+        batch = mm.fetch_instagram_page_messages(
+            request, base_url="https://g", page_id="p", owner_id="o", access_token="t", poll_state=state
+        )
+        state = batch.poll_state
+    limits = [c[1] for c in calls if c[0] == "messages"]
+    assert limits[:5] == [25, 12, 6, 3, 1]
+    assert "attachments" not in [c[2] for c in calls if c[0] == "messages" and c[1] == 12][0]
+    messages_calls = [c for c in calls if c[0] == "messages"]
+    assert messages_calls[4][1] == 1 and "/c1/" in messages_calls[4][3]  # c1 gave up at one message
+    assert "/c2/" in messages_calls[5][3]  # then the walk moved on to c2
+    # c1 was skipped, so c2 (and the walk's end) was reached instead of looping on c1

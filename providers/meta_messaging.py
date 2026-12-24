@@ -131,6 +131,7 @@ def meta_subscription_needs_reconnect(exc: Exception) -> bool:
 # inbox stopped moving. Smaller pages, a longer per-call allowance.
 CONVERSATIONS_PER_PAGE = 20
 MESSAGES_PER_PAGE = 25
+LIGHT_FIELDS_BELOW = 13  # drop the attachments expansion once the page is halved
 CALL_TIMEOUT_SECONDS = 25
 BUDGET_SECONDS = 45
 
@@ -157,6 +158,11 @@ def fetch_instagram_page_messages(
     # A listing that times out is retried smaller on the next cycle (20 -> 10 -> 5
     # -> 2 -> 1) instead of repeating the same call that Meta cannot answer.
     list_limit = max(1, min(int(state.get("conversation_limit") or CONVERSATIONS_PER_PAGE), CONVERSATIONS_PER_PAGE))
+    # The same idea for the message call: a conversation whose page times out is
+    # retried with fewer messages and without the heavy attachments expansion,
+    # and skipped once even one message cannot be read, so one bad thread can
+    # never block every newer message behind it.
+    message_limit = max(1, min(int(state.get("message_limit") or MESSAGES_PER_PAGE), MESSAGES_PER_PAGE))
     listed_conversations = bool(conversations or conversation_after)
     seen_conversation_cursors = {conversation_after} if conversation_after else set()
     seen_message_cursors = {message_after} if message_after else set()
@@ -202,9 +208,13 @@ def fetch_instagram_page_messages(
             convo_id = conversations[0]
             data = page(
                 f"{base_url}/{convo_id}/messages",
-                {"fields": "id,message,from,created_time,attachments"},
+                {
+                    "fields": "id,message,from,created_time"
+                    if message_limit <= LIGHT_FIELDS_BELOW
+                    else "id,message,from,created_time,attachments"
+                },
                 message_after,
-                MESSAGES_PER_PAGE,
+                message_limit,
             )
         except httpx.TimeoutException:
             # Keep what was already read and resume from the same cursor next
@@ -213,6 +223,14 @@ def fetch_instagram_page_messages(
             logger.warning("Instagram DM poll timed out; will resume from the saved cursor")
             if not conversations:
                 list_limit = max(1, list_limit // 2)
+            elif message_limit == 1:
+                logger.warning("Skipping Instagram conversation %s: its messages keep timing out", conversations[0])
+                conversations.pop(0)
+                message_after = None
+                seen_message_cursors.clear()
+                message_limit = MESSAGES_PER_PAGE
+            else:
+                message_limit = max(1, message_limit // 2)
             timed_out = True
             continue
 
@@ -251,6 +269,7 @@ def fetch_instagram_page_messages(
             "conversation_after": conversation_after,
             "message_after": message_after,
             "conversation_limit": list_limit,
+            "message_limit": message_limit,
         }
     return InstagramMessageBatch(messages, poll_state=continuation)
 
