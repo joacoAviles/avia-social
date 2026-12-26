@@ -794,8 +794,8 @@
                 <div class="sidebar-org-expanded flex items-center gap-1" x-show="!sidebarCollapsed">
                     <button @click="orgMenuOpen = !orgMenuOpen"
                             class="flex-1 flex items-center gap-2 px-1 py-1 rounded-lg hover:bg-black/[0.04] transition-colors cursor-pointer min-w-0">
-                        {% if user.avatar %}
-                        <img src="{{ user.avatar.url }}" alt="" class="w-8 h-8 rounded-full object-cover flex-shrink-0">
+                        {% if user.picture_url %}
+                        <img src="{{ user.picture_url }}" referrerpolicy="no-referrer" alt="" class="w-8 h-8 rounded-full object-cover flex-shrink-0">
                         {% else %}
                         <div class="w-8 h-8 rounded-full bg-stone-200 flex items-center justify-center flex-shrink-0">
                             <svg class="w-4 h-4 text-stone-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -820,9 +820,9 @@
                         <svg viewBox="0 0 24 24" fill="none" width="16" height="16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="scale-x-[-1]"><path d="M9 3V21M16 15L13 12L16 9M5 3H19C20.1046 3 21 3.89543 21 5V19C21 20.1046 20.1046 21 19 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3Z"/></svg>
                     </button>
                     <button @click="orgMenuOpen = !orgMenuOpen"
-                            class="w-8 h-8 rounded-full {% if not user.avatar %}bg-stone-200{% endif %} flex items-center justify-center cursor-pointer hover:bg-stone-300 transition-colors">
-                        {% if user.avatar %}
-                        <img src="{{ user.avatar.url }}" alt="" class="w-8 h-8 rounded-full object-cover">
+                            class="w-8 h-8 rounded-full {% if not user.picture_url %}bg-stone-200{% endif %} flex items-center justify-center cursor-pointer hover:bg-stone-300 transition-colors">
+                        {% if user.picture_url %}
+                        <img src="{{ user.picture_url }}" referrerpolicy="no-referrer" alt="" class="w-8 h-8 rounded-full object-cover">
                         {% else %}
                         <svg class="w-4 h-4 text-stone-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
                         {% endif %}

@@ -59,6 +59,17 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta:
         db_table = "accounts_user"
 
+    @property
+    def picture_url(self) -> str:
+        """Uploaded avatar, else the photo from the user's Google sign-in."""
+        if self.avatar:
+            return self.avatar.url
+        try:
+            account = self.socialaccount_set.filter(provider="google").first()
+        except Exception:
+            return ""
+        return (account.extra_data or {}).get("picture", "") if account else ""
+
     def __str__(self):
         return self.email
 
