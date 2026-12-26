@@ -188,6 +188,31 @@ def resolve_related_posts(account, messages) -> dict[str, Any]:
     }
 
 
+def resolve_answered_dms(account, conversation_id) -> int:
+    """Mark inbound DMs as resolved once we replied later in the same conversation.
+
+    Returns how many rows changed. A thread we already answered is not waiting
+    on us, so it must not count as unread or notify.
+    """
+    if not conversation_id:
+        return 0
+    from django.db.models import Max
+
+    base = InboxMessage.objects.filter(
+        social_account=account,
+        message_type=InboxMessage.MessageType.DM,
+        extra__conversation_id=conversation_id,
+    )
+    last_out = base.filter(extra__direction="out").aggregate(m=Max("received_at"))["m"]
+    if last_out is None:
+        return 0
+    return (
+        base.exclude(extra__has_key="direction")
+        .filter(received_at__lt=last_out, status__in=[InboxMessage.Status.UNREAD, InboxMessage.Status.OPEN])
+        .update(status=InboxMessage.Status.RESOLVED)
+    )
+
+
 class InboxSyncEngine:
     """Syncs inbox messages from all connected social accounts."""
 
@@ -619,10 +644,13 @@ class InboxSyncEngine:
             for key, value in defaults.items():
                 setattr(obj, key, value)
             obj.save(update_fields=list(defaults))
-        if created and not outbound:
+        if outbound:
+            resolve_answered_dms(account, (obj.extra or {}).get("conversation_id"))
+        elif created:
             obj.sentiment = analyze_sentiment(obj.body)
             obj.save(update_fields=["sentiment"])
-            if notify:
+            answered = resolve_answered_dms(account, (obj.extra or {}).get("conversation_id"))
+            if notify and not answered:
                 self._notify_new_message(obj)
 
     def _notify_new_message(self, message):

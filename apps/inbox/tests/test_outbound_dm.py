@@ -39,3 +39,20 @@ def test_feed_thread_counts_only_incoming(inbox_workspace, inbox_account):
     assert len(rows) == 1
     assert rows[0].body == "hola"
     assert rows[0].thread_unread == 1
+
+
+@pytest.mark.django_db
+def test_reply_resolves_earlier_incoming_only(inbox_workspace, inbox_account):
+    from apps.inbox.tasks import resolve_answered_dms
+
+    first = _dm(inbox_workspace, inbox_account, "1", "hola", 30)
+    out = _dm(inbox_workspace, inbox_account, "2", "hola Ana!", 20, out=True)
+    later = _dm(inbox_workspace, inbox_account, "3", "gracias", 10)
+    for m in (first, out, later):
+        m.extra = {**m.extra, "conversation_id": "c1"}
+        m.save(update_fields=["extra"])
+    assert resolve_answered_dms(inbox_account, "c1") == 1
+    first.refresh_from_db()
+    later.refresh_from_db()
+    assert first.status == InboxMessage.Status.RESOLVED
+    assert later.status == InboxMessage.Status.UNREAD
