@@ -903,7 +903,14 @@ class PublishEngine:
                 first_media_type=first_media_type,
             )
 
-            if platform.startswith("instagram") and post_type != PostType.STORY and app_url:
+            if (platform.startswith("instagram") or platform == "facebook") and post_type == PostType.STORY and app_url:
+                # Stories are 9:16 JPEG; the app serves a blurred-fill rendition.
+                from apps.media_library.instagram_image import sign_asset
+
+                for i, kind in enumerate(media_types):
+                    if kind == "image":
+                        media_urls[i] = f"{app_url}/media/ig-story/{sign_asset(asset_ids[i])}.jpg"
+            elif platform.startswith("instagram") and app_url:
                 # Meta refuses non-JPEG photos and ratios outside 4:5 - 1.91:1
                 # (error 36003/2207009). Serve a corrected copy instead.
                 from apps.media_library.instagram_image import sign_asset
@@ -974,6 +981,9 @@ class PublishEngine:
         if hint is PostType.REEL:
             # Every Reels API takes exactly one video.
             return media_count == 1 and first_media_type == "video"
+        if hint is PostType.STORY:
+            # A Story is exactly one photo or one video.
+            return media_count == 1 and first_media_type in ("image", "video")
         if hint is PostType.VIDEO:
             # _publish_video posts media_urls[0] to the video endpoint as-is.
             return first_media_type == "video"

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Historias - {{ workspace.name }} - AVIA Social{% endblock %}
+{% block content %}
+<div class="max-w-5xl">
+  <div class="mb-6">
+    <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Historias y recuerdos</h2>
+    <p class="text-sm text-stone-500">Elige fotos y videos de tu biblioteca y se programan solos, uno por horario, en todas tus redes.</p>
+  </div>
+
+  {% if not targets %}
+  <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
+    No hay redes conectadas que acepten historias o videos verticales. Conecta Instagram, Facebook, YouTube o TikTok.
+  </div>
+  {% else %}
+  <form method="post" id="stories-form">
+    {% csrf_token %}
+    <div class="bg-white border border-stone-200 rounded-xl p-4 mb-6 space-y-4">
+      <div>
+        <div class="text-xs font-semibold uppercase tracking-wide text-stone-400 mb-2">Redes</div>
+        <div class="flex flex-wrap gap-2">
+          {% for t in targets %}
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 border border-stone-200 rounded-full text-[13px] cursor-pointer">
+            <input type="checkbox" name="account" value="{{ t.account.id }}" checked>
+            {{ t.account.account_name }} <span class="text-stone-400">{{ t.account.platform }} · {{ t.label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <label class="text-[13px]">
+          <span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Horarios (hora de Chile)</span>
+          <input name="times" value="{{ default_times }}" class="w-full border border-stone-200 rounded-lg px-3 py-2">
+          <span class="text-[11px] text-stone-400">Un recuerdo por horario, desde el próximo que quede libre.</span>
+        </label>
+        <label class="text-[13px]">
+          <span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Texto (opcional, no va en historias de Instagram/Facebook)</span>
+          <input name="caption" placeholder="Para YouTube y TikTok" class="w-full border border-stone-200 rounded-lg px-3 py-2">
+        </label>
+      </div>
+      <label class="inline-flex items-center gap-2 text-[13px]"><input type="checkbox" name="shuffle" value="1"> Mezclar el orden</label>
+    </div>
+
+    <div class="flex items-center justify-between mb-3">
+      <div class="text-sm text-stone-600"><span id="picked">0</span> seleccionados</div>
+      <div class="flex gap-2 text-[13px]">
+        <button type="button" onclick="pickFirst(7)" class="px-3 py-1 border border-stone-200 rounded-lg">Primeros 7</button>
+        <button type="button" onclick="pickFirst(21)" class="px-3 py-1 border border-stone-200 rounded-lg">Primeros 21</button>
+        <button type="button" onclick="pickFirst(0)" class="px-3 py-1 border border-stone-200 rounded-lg">Ninguno</button>
+        <a href="?used={% if include_used %}0{% else %}1{% endif %}" class="px-3 py-1 border border-stone-200 rounded-lg">{% if include_used %}Solo sin publicar{% else %}Incluir ya publicados{% endif %}</a>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 mb-24">
+      {% for a in candidates %}
+      <label class="relative block bg-white border border-stone-200 rounded-xl overflow-hidden cursor-pointer has-[:checked]:ring-2 has-[:checked]:ring-orange-500">
+        <input type="checkbox" name="asset" value="{{ a.id }}" class="absolute top-2 left-2 z-10 asset-box" onchange="count()">
+        <div class="aspect-[9/16] bg-stone-100">
+          {% if a.thumbnail %}<img src="{{ a.thumbnail.url }}" loading="lazy" class="w-full h-full object-cover" alt="">
+          {% elif a.media_type == "image" %}<img src="{{ a.file.url }}" loading="lazy" class="w-full h-full object-cover" alt="">
+          {% else %}<div class="w-full h-full flex items-center justify-center text-stone-400 text-xs">Video</div>{% endif %}
+        </div>
+        <div class="p-2 text-[11px] text-stone-500 leading-tight">
+          {{ a.reason }}{% if a.media_type == "video" and a.duration %} · {{ a.duration|floatformat:0 }}s{% endif %}
+        </div>
+      </label>
+      {% empty %}
+      <div class="col-span-full text-sm text-stone-500">No hay recuerdos sin publicar en la biblioteca. Sube fotos o videos en Medios.</div>
+      {% endfor %}
+    </div>
+
+    <div class="fixed bottom-0 left-0 right-0 bg-white/95 border-t border-stone-200 p-3 flex justify-end">
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold">Programar historias</button>
+    </div>
+  </form>
+  <script>
+    function count(){document.getElementById('picked').textContent=document.querySelectorAll('.asset-box:checked').length}
+    function pickFirst(n){document.querySelectorAll('.asset-box').forEach((b,i)=>{b.checked=i<n});count()}
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

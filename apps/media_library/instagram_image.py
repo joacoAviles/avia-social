@@ -67,3 +67,30 @@ def to_instagram_jpeg(source) -> bytes:
     out = io.BytesIO()
     img.save(out, "JPEG", quality=92, optimize=True)
     return out.getvalue()
+
+
+STORY_SIZE = (1080, 1920)
+
+
+def to_story_jpeg(source) -> bytes:
+    """JPEG at 9:16 for Stories: the photo centred over a blurred copy of itself.
+
+    Nothing is cropped out of the photo, and no white bars frame it.
+    """
+    from PIL import ImageFilter
+
+    img = Image.open(source)
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "LA", "P"):
+        rgba = img.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, (255, 255, 255))
+        flat.paste(rgba, mask=rgba.split()[3])
+        img = flat
+    else:
+        img = img.convert("RGB")
+    canvas = ImageOps.fit(img, STORY_SIZE, method=Image.BILINEAR).filter(ImageFilter.GaussianBlur(40))
+    fitted = ImageOps.contain(img, STORY_SIZE)
+    canvas.paste(fitted, ((STORY_SIZE[0] - fitted.width) // 2, (STORY_SIZE[1] - fitted.height) // 2))
+    out = io.BytesIO()
+    canvas.save(out, "JPEG", quality=90)
+    return out.getvalue()

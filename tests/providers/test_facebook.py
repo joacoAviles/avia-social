@@ -1530,3 +1530,54 @@ def test_find_own_comment_falls_back_to_the_raw_id_like_publish_does():
 
     assert provider.find_own_comment("page-token", "video-1", "More detail") == "c-ours"
     assert provider._request.call_count == 2
+
+
+def test_publish_photo_story_stages_then_promotes():
+    provider = FacebookProvider({"client_id": "id", "client_secret": "secret"})
+    provider._request = MagicMock(
+        side_effect=[_resp({"id": "photo-7"}), _resp({"success": True, "post_id": "story-1"})]
+    )
+
+    result = provider.publish_post(
+        "page-token",
+        PublishContent(
+            media_urls=["https://app.example.com/media/ig-story/tok.jpg"],
+            media_types=["image"],
+            post_type=PostType.STORY,
+            extra={"page_id": "page-1"},
+        ),
+    )
+
+    first, second = provider._request.call_args_list
+    assert first.args[1].endswith("/page-1/photos")
+    assert first.kwargs["data"]["published"] == "false"
+    assert second.args[1].endswith("/page-1/photo_stories")
+    assert second.kwargs["data"] == {"photo_id": "photo-7"}
+    assert result.extra["story"] is True
+
+
+def test_publish_video_story_uses_start_upload_finish():
+    provider = FacebookProvider({"client_id": "id", "client_secret": "secret"})
+    provider._request = MagicMock(
+        side_effect=[
+            _resp({"video_id": "v-1", "upload_url": "https://rupload.facebook.com/x"}),
+            _resp({"success": True}),
+            _resp({"success": True, "post_id": "story-2"}),
+        ]
+    )
+
+    provider.publish_post(
+        "page-token",
+        PublishContent(
+            media_urls=["https://cdn.example.com/a.mp4"],
+            media_types=["video"],
+            post_type=PostType.STORY,
+            extra={"page_id": "page-1"},
+        ),
+    )
+
+    start, upload, finish = provider._request.call_args_list
+    assert start.args[1].endswith("/page-1/video_stories")
+    assert start.kwargs["data"] == {"upload_phase": "start"}
+    assert upload.kwargs["headers"]["file_url"] == "https://cdn.example.com/a.mp4"
+    assert finish.kwargs["data"] == {"upload_phase": "finish", "video_id": "v-1"}

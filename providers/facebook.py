@@ -131,7 +131,7 @@ class FacebookProvider(SocialProvider):
 
     @property
     def supported_post_types(self) -> list[PostType]:
-        return [PostType.TEXT, PostType.IMAGE, PostType.VIDEO, PostType.REEL, PostType.LINK]
+        return [PostType.TEXT, PostType.IMAGE, PostType.VIDEO, PostType.REEL, PostType.STORY, PostType.LINK]
 
     @property
     def supported_media_types(self) -> list[MediaType]:
@@ -340,6 +340,8 @@ class FacebookProvider(SocialProvider):
             return self._publish_photo(access_token, page_id, content)
         if content.post_type == PostType.REEL:
             return self._publish_reel(access_token, page_id, content)
+        if content.post_type == PostType.STORY and content.media_urls:
+            return self._publish_story(access_token, page_id, content)
         if content.post_type == PostType.VIDEO and content.media_urls:
             return self._publish_video(access_token, page_id, content)
         return self._publish_text_or_link(access_token, page_id, content)
@@ -605,6 +607,77 @@ class FacebookProvider(SocialProvider):
                 "video_id": video_id,
                 **{k: v for k, v in video_fields.items() if k in ("post_id", "permalink_url")},
             },
+        )
+
+    def _publish_story(self, access_token: str, page_id: str, content: PublishContent) -> PublishResult:
+        """Publish a Page Story: one photo (staged, then promoted) or one video."""
+        if len(content.media_urls) != 1:
+            raise PublishError(
+                "Facebook Stories take exactly one photo or video",
+                platform=self.platform_name,
+                retryable=False,
+            )
+        url = content.media_urls[0]
+        if not content.is_video(0):
+            staged = self._request(
+                "POST",
+                f"{BASE_URL}/{page_id}/photos",
+                access_token=access_token,
+                data={"url": url, "published": "false"},
+            ).json()
+            photo_id = staged.get("id")
+            if not photo_id:
+                raise PublishError(
+                    "Facebook did not accept the Story photo",
+                    platform=self.platform_name,
+                    raw_response=staged,
+                )
+            data = self._request(
+                "POST",
+                f"{BASE_URL}/{page_id}/photo_stories",
+                access_token=access_token,
+                data={"photo_id": photo_id},
+            ).json()
+            self._raise_for_reel_phase(data, "publish the Story")
+            story_id = str(data.get("post_id") or photo_id)
+            return PublishResult(
+                platform_post_id=self._stored_post_id(story_id),
+                url=f"https://www.facebook.com/{story_id}",
+                extra={"photo_id": photo_id, "story": True},
+            )
+
+        start = self._request(
+            "POST",
+            f"{BASE_URL}/{page_id}/video_stories",
+            access_token=access_token,
+            data={"upload_phase": "start"},
+        ).json()
+        video_id = start.get("video_id")
+        upload_url = start.get("upload_url")
+        if not video_id or not upload_url:
+            raise PublishError(
+                "Facebook did not create a Story upload session",
+                platform=self.platform_name,
+                raw_response=start,
+            )
+        upload = self._request(
+            "POST",
+            upload_url,
+            headers={"Authorization": f"OAuth {access_token}", "file_url": url},
+        )
+        self._raise_for_reel_phase(self._safe_json(upload), "upload the Story video")
+        finish = self._request(
+            "POST",
+            f"{BASE_URL}/{page_id}/video_stories",
+            access_token=access_token,
+            data={"upload_phase": "finish", "video_id": video_id},
+        ).json()
+        self._raise_for_reel_phase(finish, "publish the Story")
+        story_id = str(finish.get("post_id") or video_id)
+        return PublishResult(
+            platform_post_id=self._stored_post_id(story_id),
+            url=f"https://www.facebook.com/{story_id}",
+            extra={"video_id": video_id, "story": True},
         )
 
     def _raise_for_reel_phase(self, data: dict, action: str) -> None:
