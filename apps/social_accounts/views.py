@@ -221,6 +221,12 @@ def connect_platform(request, workspace_id):
             {
                 "workspace_id": workspace_id,
                 "platform_choices": visible_platform_choices,
+                "ready_choices": [
+                    c for c in visible_platform_choices if c[0] in configured_platforms or c[0] == "youtube"
+                ],
+                "pending_choices": [
+                    c for c in visible_platform_choices if c[0] not in configured_platforms and c[0] != "youtube"
+                ],
                 "configured_platforms": configured_platforms,
             },
         )
