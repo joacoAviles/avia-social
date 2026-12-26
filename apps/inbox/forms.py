@@ -91,3 +91,46 @@ class SLAConfigForm(forms.ModelForm):
                 }
             ),
         }
+
+
+class AutoReplyRuleForm(forms.ModelForm):
+    class Meta:
+        from .models import AutoReplyRule
+
+        model = AutoReplyRule
+        fields = [
+            "name",
+            "enabled",
+            "trigger",
+            "social_account",
+            "keywords",
+            "reply_body",
+            "window_start",
+            "window_end",
+            "max_per_hour",
+        ]
+        widgets = {
+            "keywords": forms.Textarea(attrs={"rows": 2, "placeholder": "precio, cotización, info"}),
+            "reply_body": forms.Textarea(attrs={"rows": 5}),
+            "window_start": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+            "window_end": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+        }
+
+    def __init__(self, *args, workspace=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.social_accounts.models import SocialAccount
+
+        self.fields["social_account"].queryset = SocialAccount.objects.filter(workspace=workspace)
+        self.fields["social_account"].empty_label = "Todas las cuentas"
+        for name, f in self.fields.items():
+            if name != "enabled":
+                f.widget.attrs.setdefault("class", "w-full border border-stone-200 rounded-lg px-3 py-2 text-sm")
+
+    def clean(self):
+        data = super().clean()
+        trig = self.Meta.model.Trigger
+        if data.get("trigger") in (trig.COMMENT_KEYWORD, trig.DM_KEYWORD) and not (data.get("keywords") or "").strip():
+            self.add_error("keywords", "Escribe al menos una palabra clave.")
+        if bool(data.get("window_start")) != bool(data.get("window_end")):
+            self.add_error("window_end", "Pon hora de inicio y de término, o deja ambas vacías.")
+        return data

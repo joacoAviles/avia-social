@@ -253,3 +253,72 @@ class InboxSLAConfig(models.Model):
 
     def __str__(self):
         return f"SLA Config for {self.workspace} ({self.target_response_minutes}min)"
+
+
+class AutoReplyRule(models.Model):
+    """A rule that answers new comments or DMs by itself."""
+
+    class Trigger(models.TextChoices):
+        COMMENT_KEYWORD = "comment_keyword", "Comentario con palabra clave"
+        COMMENT_ANY = "comment_any", "Cualquier comentario"
+        DM_KEYWORD = "dm_keyword", "Mensaje directo con palabra clave"
+        DM_ANY = "dm_any", "Cualquier mensaje directo"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE, related_name="auto_reply_rules")
+    name = models.CharField(max_length=120)
+    enabled = models.BooleanField(default=True)
+    trigger = models.CharField(max_length=20, choices=Trigger.choices, default=Trigger.COMMENT_KEYWORD)
+    social_account = models.ForeignKey(
+        "social_accounts.SocialAccount",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="auto_reply_rules",
+        help_text="Vacío = todas las cuentas.",
+    )
+    keywords = models.TextField(
+        blank=True,
+        default="",
+        help_text="Separadas por coma. Se ignoran mayúsculas y tildes. Solo para reglas con palabra clave.",
+    )
+    reply_body = models.TextField(
+        help_text="Variables: {sender_name}, {account_name}. Para variar la respuesta, separa versiones con una línea '---'.",
+    )
+    window_start = models.TimeField(null=True, blank=True, help_text="Hora de Chile. Vacío = todo el día.")
+    window_end = models.TimeField(null=True, blank=True)
+    max_per_hour = models.PositiveSmallIntegerField(default=20)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="auto_reply_rules"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = WorkspaceScopedManager()
+
+    class Meta:
+        db_table = "inbox_auto_reply_rule"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class AutoReplyLog(models.Model):
+    """One row per (rule, message): guarantees a rule answers a message once."""
+
+    class Status(models.TextChoices):
+        SENT = "sent", "Enviada"
+        FAILED = "failed", "Falló"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    rule = models.ForeignKey(AutoReplyRule, on_delete=models.CASCADE, related_name="logs")
+    inbox_message = models.ForeignKey(InboxMessage, on_delete=models.CASCADE, related_name="auto_reply_logs")
+    status = models.CharField(max_length=10, choices=Status.choices)
+    error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "inbox_auto_reply_log"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["rule", "inbox_message"], name="uniq_autoreply_rule_message")]

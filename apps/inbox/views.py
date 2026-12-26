@@ -650,3 +650,48 @@ def sla_config(request, workspace_id):
 
     context = {"workspace": workspace, "form": form, "config": config}
     return render(request, "inbox/sla_config.html", context)
+
+
+@login_required
+@require_permission("manage_workspace_settings")
+def auto_rules(request, workspace_id, rule_id=None):
+    """List automatic-reply rules and create or edit one."""
+    from .forms import AutoReplyRuleForm
+    from .models import AutoReplyLog, AutoReplyRule
+
+    workspace = _get_workspace(request, workspace_id)
+    instance = get_object_or_404(AutoReplyRule, pk=rule_id, workspace=workspace) if rule_id else None
+    if request.method == "POST":
+        form = AutoReplyRuleForm(request.POST, instance=instance, workspace=workspace)
+        if form.is_valid():
+            rule = form.save(commit=False)
+            rule.workspace = workspace
+            if not instance:
+                rule.created_by = request.user
+            rule.save()
+            return redirect("inbox:auto_rules", workspace_id=workspace.id)
+    else:
+        form = AutoReplyRuleForm(instance=instance, workspace=workspace)
+    rules = AutoReplyRule.objects.for_workspace(workspace.id).select_related("social_account")
+    recent = AutoReplyLog.objects.filter(rule__workspace=workspace).select_related("rule", "inbox_message")[:15]
+    return render(
+        request,
+        "inbox/auto_rules.html",
+        {"workspace": workspace, "rules": rules, "form": form, "editing": instance, "recent": recent},
+    )
+
+
+@login_required
+@require_permission("manage_workspace_settings")
+@require_POST
+def auto_rule_action(request, workspace_id, rule_id):
+    from .models import AutoReplyRule
+
+    workspace = _get_workspace(request, workspace_id)
+    rule = get_object_or_404(AutoReplyRule, pk=rule_id, workspace=workspace)
+    if request.POST.get("action") == "delete":
+        rule.delete()
+    else:
+        rule.enabled = not rule.enabled
+        rule.save(update_fields=["enabled", "updated_at"])
+    return redirect("inbox:auto_rules", workspace_id=workspace.id)

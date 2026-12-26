@@ -652,6 +652,12 @@ class InboxSyncEngine:
             answered = resolve_answered_dms(account, (obj.extra or {}).get("conversation_id"))
             if notify and not answered:
                 self._notify_new_message(obj)
+            if not answered:
+                from django.db import transaction
+
+                from .automations import process_message
+
+                transaction.on_commit(lambda pk=obj.pk: process_message(pk))
 
     def _notify_new_message(self, message):
         """Send notification for a new inbox message."""

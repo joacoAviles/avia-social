@@ -1,0 +1,118 @@
+"""Automatic replies: rules defined in settings answer new comments and DMs.
+
+Safety rails, all enforced here:
+
+* Only messages that arrived in the last ``MAX_AGE`` are answered, so turning a
+  rule on never replies to the old backlog.
+* Never answers our own activity, a message already answered by a person, or
+  the same message twice (``AutoReplyLog`` is unique per rule and message).
+* ``max_per_hour`` caps each rule. Wording can vary between versions.
+* DMs go through ``send_reply``, which enforces Meta's reply windows and
+  permissions; a refusal is logged as failed and never raised.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import random
+import unicodedata
+from zoneinfo import ZoneInfo
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from .models import AutoReplyLog, AutoReplyRule, InboxMessage
+from .services import send_reply
+
+logger = logging.getLogger(__name__)
+
+MAX_AGE = dt.timedelta(hours=6)
+TZ = ZoneInfo("America/Santiago")
+
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text or "")
+    return "".join(c for c in text if not unicodedata.combining(c)).lower()
+
+
+def keyword_list(raw: str) -> list[str]:
+    return [k for k in (_fold(p).strip() for p in (raw or "").replace("\n", ",").split(",")) if k]
+
+
+def in_window(rule: AutoReplyRule, now: dt.datetime) -> bool:
+    if not rule.window_start or not rule.window_end:
+        return True
+    t = now.astimezone(TZ).time()
+    if rule.window_start <= rule.window_end:
+        return rule.window_start <= t < rule.window_end
+    return t >= rule.window_start or t < rule.window_end  # crosses midnight
+
+
+def matches(rule: AutoReplyRule, message: InboxMessage) -> bool:
+    is_dm = message.message_type == InboxMessage.MessageType.DM
+    is_comment = message.message_type in (InboxMessage.MessageType.COMMENT, InboxMessage.MessageType.MENTION)
+    trig = AutoReplyRule.Trigger
+    if rule.trigger in (trig.DM_ANY, trig.DM_KEYWORD) and not is_dm:
+        return False
+    if rule.trigger in (trig.COMMENT_ANY, trig.COMMENT_KEYWORD) and not is_comment:
+        return False
+    if rule.trigger in (trig.COMMENT_KEYWORD, trig.DM_KEYWORD):
+        body = _fold(message.body)
+        return any(k in body for k in keyword_list(rule.keywords))
+    return True
+
+
+def pick_body(rule: AutoReplyRule, message: InboxMessage) -> str:
+    versions = [v.strip() for v in rule.reply_body.split("\n---\n") if v.strip()] or [rule.reply_body]
+    text = random.choice(versions)
+    for key, value in {
+        "sender_name": message.sender_name or "",
+        "account_name": message.social_account.account_name,
+    }.items():
+        text = text.replace(f"{{{key}}}", value)
+    return text.strip()
+
+
+def _is_ours(message: InboxMessage) -> bool:
+    account = message.social_account
+    ours = {str(account.account_platform_id), str(account.webhook_target_id or "")} - {""}
+    return message.sender_handle in ours or (message.extra or {}).get("direction") == "out"
+
+
+def process_message(message_id) -> int:
+    """Apply every enabled rule to one message. Returns replies sent."""
+    try:
+        message = InboxMessage.objects.select_related("social_account").get(pk=message_id)
+    except InboxMessage.DoesNotExist:
+        return 0
+    now = timezone.now()
+    if message.status != InboxMessage.Status.UNREAD or now - message.received_at > MAX_AGE:
+        return 0
+    if _is_ours(message) or message.replies.exists():
+        return 0
+    rules = AutoReplyRule.objects.for_workspace(message.workspace_id).filter(enabled=True)
+    rules = rules.filter(Q(social_account__isnull=True) | Q(social_account=message.social_account))
+    sent = 0
+    for rule in rules:
+        if not matches(rule, message) or not in_window(rule, now):
+            continue
+        hour_ago = now - dt.timedelta(hours=1)
+        if rule.logs.filter(created_at__gte=hour_ago).count() >= rule.max_per_hour:
+            continue
+        try:
+            with transaction.atomic():
+                log = AutoReplyLog.objects.create(rule=rule, inbox_message=message, status=AutoReplyLog.Status.SENT)
+        except IntegrityError:
+            continue
+        try:
+            send_reply(message=message, body=pick_body(rule, message), author=None)
+            sent += 1
+        except Exception as exc:  # a refused reply must never break the sync
+            logger.warning("auto reply rule %s failed: %s", rule.pk, exc)
+            log.status = AutoReplyLog.Status.FAILED
+            log.error = str(exc)[:500]
+            log.save(update_fields=["status", "error"])
+        break  # one automatic answer per message
+    return sent

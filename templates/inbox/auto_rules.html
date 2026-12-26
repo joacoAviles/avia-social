@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Respuestas automáticas - {{ workspace.name }} - AVIA Social{% endblock %}
+{% block content %}
+<div class="max-w-4xl">
+  <div class="mb-6">
+    <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Respuestas automáticas</h2>
+    <p class="text-sm text-stone-500">Reglas que responden solas a comentarios y mensajes nuevos. Solo se responde a lo que llegó en las últimas 6 horas, una vez por mensaje, y Meta limita los DMs a su ventana de respuesta.</p>
+  </div>
+
+  <div class="space-y-3 mb-8">
+    {% for r in rules %}
+    <div class="bg-white border border-stone-200 rounded-xl p-4 flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="text-sm font-semibold text-stone-900">{{ r.name }} {% if not r.enabled %}<span class="text-xs font-normal text-stone-400">(pausada)</span>{% endif %}</div>
+        <div class="text-xs text-stone-500 mt-0.5">{{ r.get_trigger_display }}{% if r.keywords %}: {{ r.keywords }}{% endif %} · {% if r.social_account %}{{ r.social_account.account_name }}{% else %}todas las cuentas{% endif %}{% if r.window_start %} · {{ r.window_start|time:"H:i" }}–{{ r.window_end|time:"H:i" }}{% endif %} · máx. {{ r.max_per_hour }}/hora</div>
+        <div class="text-[13px] text-stone-600 mt-2 whitespace-pre-line">{{ r.reply_body|truncatechars:160 }}</div>
+      </div>
+      <div class="flex gap-2 text-[12px]">
+        <a href="{% url 'inbox:auto_rule_edit' workspace_id=workspace.id rule_id=r.id %}" class="px-3 py-1 border border-stone-200 rounded-full">Editar</a>
+        <form method="post" action="{% url 'inbox:auto_rule_action' workspace_id=workspace.id rule_id=r.id %}">{% csrf_token %}
+          <button name="action" value="toggle" class="px-3 py-1 border border-stone-200 rounded-full">{% if r.enabled %}Pausar{% else %}Activar{% endif %}</button>
+          <button name="action" value="delete" class="px-3 py-1 border border-red-200 text-red-600 rounded-full" onclick="return confirm('¿Borrar esta regla?')">Borrar</button>
+        </form>
+      </div>
+    </div>
+    {% empty %}
+    <div class="text-sm text-stone-500 bg-stone-50 border border-stone-200 rounded-xl p-4">Aún no hay reglas. Crea la primera abajo.</div>
+    {% endfor %}
+  </div>
+
+  <form method="post" class="bg-white border border-stone-200 rounded-xl p-4 space-y-3 mb-8">
+    {% csrf_token %}
+    <h3 class="text-sm font-semibold text-stone-900">{% if editing %}Editar regla{% else %}Nueva regla{% endif %}</h3>
+    {% for f in form %}
+    <label class="block text-[13px]">
+      {% if f.name == "enabled" %}{{ f }} {{ f.label }}{% else %}
+      <span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">{{ f.label }}</span>{{ f }}{% endif %}
+      {% if f.help_text %}<span class="text-[11px] text-stone-400">{{ f.help_text }}</span>{% endif %}
+      {% for e in f.errors %}<span class="block text-[12px] text-red-600">{{ e }}</span>{% endfor %}
+    </label>
+    {% endfor %}
+    {% for e in form.non_field_errors %}<div class="text-[12px] text-red-600">{{ e }}</div>{% endfor %}
+    <div class="flex gap-2">
+      <button class="px-4 py-2 text-sm font-semibold text-white bg-orange-600 rounded-full">Guardar</button>
+      {% if editing %}<a href="{% url 'inbox:auto_rules' workspace_id=workspace.id %}" class="px-4 py-2 text-sm border border-stone-200 rounded-full">Cancelar</a>{% endif %}
+    </div>
+  </form>
+
+  {% if recent %}
+  <h3 class="text-sm font-semibold text-stone-900 mb-2">Últimas respuestas automáticas</h3>
+  <ul class="text-[13px] text-stone-600 space-y-1">
+    {% for l in recent %}<li>{{ l.created_at|date:"d/m H:i" }} · {{ l.rule.name }} · {{ l.inbox_message.sender_name }} · {{ l.get_status_display }}{% if l.error %} <span class="text-red-600">({{ l.error|truncatechars:80 }})</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

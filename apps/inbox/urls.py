@@ -32,6 +32,9 @@ urlpatterns = [
     path("bulk-action/", views.bulk_action, name="bulk_action"),
     # Saved replies
     path("saved-replies/", views.saved_replies_list, name="saved_replies"),
+    path("rules/", views.auto_rules, name="auto_rules"),
+    path("rules/<uuid:rule_id>/", views.auto_rules, name="auto_rule_edit"),
+    path("rules/<uuid:rule_id>/action/", views.auto_rule_action, name="auto_rule_action"),
     path("saved-replies/create/", views.saved_reply_create, name="saved_reply_create"),
     path("saved-replies/<uuid:reply_id>/edit/", views.saved_reply_edit, name="saved_reply_edit"),
     path("saved-replies/<uuid:reply_id>/delete/", views.saved_reply_delete, name="saved_reply_delete"),
