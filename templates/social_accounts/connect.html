@@ -12,6 +12,14 @@
         <p class="text-sm text-stone-500 mt-1">Select a platform to connect your social media account.</p>
     </div>
 
+    <section class="mb-6 px-4 py-3 rounded-xl border border-stone-200 bg-white text-sm text-stone-600 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <strong class="text-stone-900">Prepara tus conexiones</strong>
+        {% if request.workspace_membership.effective_permissions.manage_workspace_settings %}
+        <a class="underline font-semibold" href="{% url 'welcome:journey' workspace_id %}?step=connections">Abrir guía de configuración y continuar →</a>
+        {% endif %}
+        <a class="underline" href="{% url 'calendar:calendar' workspace_id %}">Ir al calendario</a>
+    </section>
+
     <!-- Platform grid -->
     <div class="overflow-y-auto pr-1">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

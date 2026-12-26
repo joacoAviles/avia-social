@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Difundir video - {{ workspace.name }} - AVIA Social{% endblock %}
+{% block content %}
+<div class="max-w-3xl">
+  <div class="mb-6">
+    <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Difundir un video</h2>
+    <p class="text-sm text-stone-500">Sube un video una vez. Se programa en cada red con el formato que le corresponde: Reel, Short, video o historia.</p>
+  </div>
+  {% if not accounts %}
+  <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">No hay redes conectadas que acepten video. Conecta Instagram, Facebook, YouTube o TikTok.</div>
+  {% else %}
+  <form method="post" enctype="multipart/form-data" class="bg-white border border-stone-200 rounded-xl p-4 space-y-4">
+    {% csrf_token %}
+    <label class="block text-[13px]">
+      <span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Video</span>
+      <input type="file" name="file" accept="video/*" class="w-full border border-stone-200 rounded-lg px-3 py-2">
+    </label>
+    {% if recent %}
+    <label class="block text-[13px]">
+      <span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">...o uno de tu biblioteca</span>
+      <select name="asset" class="w-full border border-stone-200 rounded-lg px-3 py-2">
+        <option value="">-</option>
+        {% for a in recent %}<option value="{{ a.id }}">{{ a.filename }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <div>
+      <div class="text-xs font-semibold uppercase tracking-wide text-stone-400 mb-2">Redes</div>
+      <div class="flex flex-wrap gap-2">
+        {% for a in accounts %}
+        <label class="inline-flex items-center gap-2 px-3 py-1.5 border border-stone-200 rounded-full text-[13px] cursor-pointer">
+          <input type="checkbox" name="account" value="{{ a.id }}" checked> {{ a.account_name }} <span class="text-stone-400">{{ a.platform }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <label class="block text-[13px]"><span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Título (YouTube)</span>
+      <input name="title" class="w-full border border-stone-200 rounded-lg px-3 py-2"></label>
+    <label class="block text-[13px]"><span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Texto</span>
+      <textarea name="caption" rows="4" class="w-full border border-stone-200 rounded-lg px-3 py-2"></textarea></label>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <label class="block text-[13px]"><span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Empieza (hora de Chile)</span>
+        <input type="datetime-local" name="start" value="{{ default_start }}" class="w-full border border-stone-200 rounded-lg px-3 py-2"></label>
+      <label class="block text-[13px]"><span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">Minutos entre redes</span>
+        <input type="number" min="0" name="stagger" value="10" class="w-full border border-stone-200 rounded-lg px-3 py-2"></label>
+    </div>
+    <label class="inline-flex items-center gap-2 text-[13px]"><input type="checkbox" name="also_story" value="1"> Subir también como historia en Instagram y Facebook</label>
+    <button class="w-full px-4 py-2 text-sm font-semibold text-white bg-orange-600 rounded-full">Programar en todas</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

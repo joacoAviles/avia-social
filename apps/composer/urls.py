@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_stories
+from . import views, views_broadcast, views_stories
 
 app_name = "composer"
 
@@ -21,6 +21,7 @@ urlpatterns = [
     path("ideas/groups/reorder/", views.idea_group_reorder, name="idea_group_reorder"),
     # Stories machine
     path("stories/", views_stories.stories_page, name="stories"),
+    path("broadcast/", views_broadcast.broadcast_page, name="broadcast"),
     # Composer page
     path("compose/", views.compose, name="compose"),
     path("compose/<uuid:post_id>/", views.compose, name="compose_edit"),
