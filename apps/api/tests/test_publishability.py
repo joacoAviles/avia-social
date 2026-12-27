@@ -158,17 +158,6 @@ class TestRest:
         assert response.status_code == 422, response.content
         assert "TikTok can only publish videos" in response.json()["detail"]
 
-    def test_scheduling_a_pinterest_pin_is_refused(self, client, workspace, pinterest):
-        response = _create(client, pinterest, media=[_asset(workspace, MediaAsset.MediaType.IMAGE)])
-
-        assert response.status_code == 422, response.content
-        assert "Pinterest needs a board" in response.json()["detail"]
-
-    def test_a_pinterest_draft_is_still_accepted(self, client, workspace, pinterest):
-        response = _create(client, pinterest, action="draft", media=[_asset(workspace, MediaAsset.MediaType.IMAGE)])
-
-        assert response.status_code == 201, response.content
-
     def test_other_platforms_are_unaffected(self, client, linkedin):
         assert _create(client, linkedin).status_code == 201
 

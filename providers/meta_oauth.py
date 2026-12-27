@@ -1,8 +1,7 @@
 """Shared Login-dialog parameters for the Facebook-hosted Meta providers.
 
 ``FacebookProvider`` and ``InstagramProvider`` both drive the same dialog at
-facebook.com; ``InstagramLoginProvider`` drives Instagram's own, which has a
-different vocabulary and deliberately does not use any of this.
+facebook.com.
 """
 
 from __future__ import annotations

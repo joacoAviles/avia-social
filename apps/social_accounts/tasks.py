@@ -12,11 +12,6 @@ from .webhooks import retry_failed_subscription
 
 logger = logging.getLogger(__name__)
 
-# Platforms whose stored token is only usable for a bounded window and whose
-# refresh credential is the token itself, so an account with no recorded
-# expiry must still be refreshed. See the bootstrap in check_social_account_health.
-EXPIRY_BOOTSTRAP_PLATFORMS = ("bluesky", "threads")
-
 
 @background(schedule=0)
 def check_social_account_health(account_id: str):
@@ -55,8 +50,7 @@ def _check_social_account_health(account_id: str):
         return
 
     # Resolve per-account credentials via the shared resolver: org/.env app creds
-    # plus per-account federation metadata (Mastodon instance_url behind an SSRF
-    # check, Bluesky pds_url, Instagram ig_user_id). Shared with the publish engine
+    # plus per-account metadata (Instagram ig_user_id). Shared with the publish engine
     # and inbox sync so every get_provider call resolves credentials identically.
     from apps.publisher.engine import _resolve_publish_credentials
 
@@ -68,16 +62,7 @@ def _check_social_account_health(account_id: str):
         logger.error("Health check: no provider for platform %s", account.platform)
         return
 
-    # Accounts on these platforms that were connected before we recorded
-    # token_expires_at need a one-shot refresh to populate it; without this,
-    # is_token_expiring_soon stays False forever (it can't judge an unknown
-    # expiry) and the token is never rotated. Both platforms rotate on a fixed
-    # schedule — Bluesky's accessJwt within hours, Threads' long-lived token at
-    # 60 days — so a refresh is always the right move when expiry is unknown.
-    # Platforms whose refresh token outlives the access token are deliberately
-    # left out: for them an unknown expiry means nothing needs doing yet.
-    needs_expiry_bootstrap = account.platform in EXPIRY_BOOTSTRAP_PLATFORMS and account.token_expires_at is None
-    if (account.is_token_expiring_soon or needs_expiry_bootstrap) and account.oauth_refresh_token:
+    if account.is_token_expiring_soon and account.oauth_refresh_token:
         try:
             account.refresh_oauth_token(provider, enqueue_backfill=False)
             account.last_error = ""

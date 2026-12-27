@@ -306,20 +306,6 @@ def _sync_platform_posts(request, post, workspace, initial_status=None):
                 "thumbnail_asset_id": thumb_id,
             }
 
-        elif account.platform == "pinterest":
-            board_id = request.POST.get(f"pin_board_id_{acc_id}", "").strip()
-            if not board_id:
-                board_id = (pp.platform_extra or {}).get("board_id") or None
-            pp.platform_extra = {
-                "board_id": board_id,
-                "link_url": request.POST.get(f"pin_link_url_{acc_id}", "").strip() or None,
-                "alt_text": request.POST.get(f"pin_alt_text_{acc_id}", "").strip() or None,
-                "tag_products": request.POST.get(f"pin_tag_products_{acc_id}", "").strip() or None,
-                "allow_comments": request.POST.get(f"pin_allow_comments_{acc_id}") == "true",
-                "show_similar_products": request.POST.get(f"pin_show_similar_{acc_id}") == "true",
-                "cover_image_asset_id": request.POST.get(f"pin_cover_image_asset_id_{acc_id}", "").strip() or None,
-            }
-
         elif account.platform == "tiktok" and f"tiktok_privacy_level_{acc_id}" in request.POST:
             # Only rebuild extras when the TikTok panel was part of the form,
             # so non-composer saves can't wipe a previously chosen privacy level.
@@ -359,31 +345,6 @@ def _sync_platform_posts(request, post, workspace, initial_status=None):
         pp.save()
 
 
-def _validate_pinterest_board_selection(request, post, workspace):
-    """Selected Pinterest accounts need a board before composer save/submit."""
-    selected_ids = _parse_selected_account_ids(request.POST.get("selected_accounts", ""))
-    if not selected_ids:
-        return None
-
-    accounts = SocialAccount.objects.filter(id__in=selected_ids, workspace=workspace, platform="pinterest")
-    for account in accounts:
-        acc_id = str(account.id)
-        board_id = request.POST.get(f"pin_board_id_{acc_id}", "").strip()
-        if not board_id and post.pk:
-            board_id = (
-                PlatformPost.objects.filter(post=post, social_account=account)
-                .values_list("platform_extra__board_id", flat=True)
-                .first()
-                or ""
-            )
-        if not board_id:
-            return JsonResponse(
-                {"errors": {"pinterest_board": f"Select a Pinterest board for {account.account_name}."}},
-                status=400,
-            )
-    return None
-
-
 # Actions that commit a post to publishing. A draft may still be waiting for
 # its media, so saving one is never blocked on it.
 _PUBLISH_COMMITTING_ACTIONS = frozenset(
@@ -412,7 +373,7 @@ def _composer_media_types(request, post, workspace) -> set[str]:
 def _validate_required_media(request, post, workspace, action):
     """Refuse to schedule a post without the media a selected platform needs.
 
-    TikTok and YouTube publish only video; Instagram and Pinterest need an
+    TikTok and YouTube publish only video; Instagram needs an
     image or a video. Their providers refuse anything else, so such a post can
     only fail — usually after its other platforms have gone out, leaving it
     half-published for the user to repair by hand.
@@ -1014,10 +975,6 @@ def save_post(request, workspace_id, post_id=None):
     post.workspace = workspace
     if not post_id:
         post.author = request.user
-
-    pinterest_board_error = _validate_pinterest_board_selection(request, post, workspace)
-    if pinterest_board_error is not None:
-        return pinterest_board_error
 
     media_error = _validate_required_media(request, post, workspace, action)
     if media_error is not None:
@@ -2110,37 +2067,6 @@ def unsplash_import(request, workspace_id, post_id=None):
             "failed": failed,
         }
     )
-
-
-@login_required
-@require_GET
-def pinterest_boards(request, workspace_id, account_id):
-    """Fetch Pinterest boards for board selection in the composer."""
-    workspace = _get_workspace(request, workspace_id)
-    account = get_object_or_404(SocialAccount, id=account_id, workspace=workspace, platform="pinterest")
-
-    from apps.credentials.models import resolve_platform_credentials
-    from providers import get_provider
-
-    # .env is dominant; admin-entered org credentials are the fallback.
-    credentials = resolve_platform_credentials("pinterest", workspace.organization_id)
-
-    provider = get_provider("pinterest", credentials)
-
-    # Refresh token if expiring
-    access_token = account.oauth_access_token
-    if account.token_expires_at and account.is_token_expiring_soon:
-        try:
-            access_token = account.refresh_oauth_token(provider, enqueue_backfill=False)
-        except Exception:
-            return JsonResponse({"error": "Token refresh failed"}, status=502)
-
-    try:
-        boards = provider.get_boards(access_token)
-    except Exception:
-        return JsonResponse({"error": "Failed to fetch boards"}, status=502)
-
-    return JsonResponse({"boards": [{"id": b.get("id"), "name": b.get("name")} for b in boards]})
 
 
 @login_required
@@ -3616,7 +3542,7 @@ def csv_confirm_import(request, workspace_id):
     created_count = 0
     error_count = 0
     # Dated rows for platforms a CSV row can never satisfy: it carries no
-    # media and no Pinterest board. Those are kept as drafts at their date
+    # media. Those are kept as drafts at their date
     # rather than scheduled to fail, and the result screen says so.
     drafted_count = 0
     drafted_platforms: set[str] = set()

@@ -576,12 +576,10 @@ class AmbiguousFailureTest(TestCase):
     def test_only_providers_implementing_the_lookup_can_reconcile(self):
         from providers.facebook import FacebookProvider
         from providers.instagram import InstagramProvider
-        from providers.instagram_login import InstagramLoginProvider
         from providers.tiktok import TikTokProvider
 
         self.assertTrue(_can_reconcile_comments(FacebookProvider({})))
         self.assertTrue(_can_reconcile_comments(InstagramProvider({})))
-        self.assertTrue(_can_reconcile_comments(InstagramLoginProvider({})))
         self.assertFalse(_can_reconcile_comments(TikTokProvider({})))
 
     def test_a_retry_reconciles_before_posting_again(self):

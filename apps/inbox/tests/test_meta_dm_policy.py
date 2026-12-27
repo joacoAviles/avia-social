@@ -36,30 +36,6 @@ def customer_dm(inbox_account):
     return create
 
 
-@pytest.mark.parametrize("platform", ["facebook", "instagram", "instagram_login"])
-@pytest.mark.parametrize(
-    "age,web,enabled,allowed",
-    [
-        (1, False, False, True),
-        (24, False, True, False),
-        (30, False, True, False),
-        (30, True, False, False),
-        (30, True, True, True),
-        (168, True, True, False),
-    ],
-)
-def test_window_policy_for_every_meta_connector(inbox_account, customer_dm, user, platform, age, web, enabled, allowed):
-    inbox_account.platform = platform
-    inbox_account.webhook_target_id = "page-1"
-    inbox_account.save()
-    message = customer_dm(age)
-    result = reply_eligibility(
-        message, origin="web_inbox" if web else "programmatic", actor=user, credentials={"human_agent_enabled": enabled}
-    )
-    assert result["can_send"] is allowed
-    assert result["human_agent"] is (allowed and age > 24)
-
-
 def test_new_message_reopens_window_only_for_same_account_and_sender(customer_dm, inbox_account, inbox_workspace):
     old = customer_dm(40)
     customer_dm(1, sender="someone-else", mid="other-sender")

@@ -70,17 +70,6 @@ def _save(model_admin, request, platform, *, is_enabled):
 
 @pytest.mark.django_db
 class TestAnalyticsPlatformConfigAdminSaveModel:
-    def test_switching_on_reports_what_was_queued(self, workspace, model_admin, request_with_messages):
-        _account(workspace)
-        AnalyticsPlatformConfig.objects.update_or_create(platform="instagram_login", defaults={"is_enabled": False})
-
-        sent = _save(model_admin, request_with_messages, "instagram_login", is_enabled=True)
-
-        assert len(sent) == 1
-        assert "1 connected Instagram (Direct) account(s)" in sent[0]
-        assert "may need reconnecting" in sent[0]
-        assert AnalyticsPlatformConfig.objects.get(platform="instagram_login").is_enabled is True
-
     def test_no_connected_accounts_says_nothing(self, workspace, model_admin, request_with_messages):
         AnalyticsPlatformConfig.objects.update_or_create(platform="instagram_login", defaults={"is_enabled": False})
 

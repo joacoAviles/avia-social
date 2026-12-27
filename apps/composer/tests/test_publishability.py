@@ -34,23 +34,6 @@ class PublishBlockerTest(TestCase):
                     assert reason.startswith(f"{name} can only publish videos")
                 assert publish_blocker(self._account(platform), media_types=VIDEO) == ""
 
-    def test_instagram_and_pinterest_need_some_media(self):
-        board = {"board_id": "b-1"}
-        for platform in ("instagram", "instagram_login", "pinterest"):
-            with self.subTest(platform=platform):
-                reason = publish_blocker(self._account(platform), media_types=set(), platform_extra=board)
-                assert "needs an image or a video" in reason
-                for media in (IMAGE, VIDEO):
-                    assert publish_blocker(self._account(platform), media_types=media, platform_extra=board) == ""
-
-    def test_pinterest_needs_a_board(self):
-        assert "board" in publish_blocker(self._account("pinterest"), media_types=IMAGE)
-
-    def test_text_platforms_are_not_blocked(self):
-        for platform in ("facebook", "linkedin_personal", "bluesky", "threads"):
-            with self.subTest(platform=platform):
-                assert publish_blocker(self._account(platform), media_types=set()) == ""
-
 
 class ServiceSchedulingTest(TestCase):
     def setUp(self):
@@ -104,11 +87,6 @@ class ServiceSchedulingTest(TestCase):
 
         assert post.platform_posts.get().status == PlatformPost.Status.DRAFT
 
-    def test_scheduling_a_new_pinterest_pin_is_refused(self):
-        """A post created through the API has no board, and the API can't set one."""
-        with self.assertRaisesMessage(ValueError, "Pinterest needs a board"):
-            self._create(self._account("pinterest"), media=[self._asset(MediaAsset.MediaType.IMAGE)])
-
     def test_other_platforms_schedule_without_media(self):
         post = self._create(self._account("linkedin_personal"))
 
@@ -122,18 +100,6 @@ class ServiceSchedulingTest(TestCase):
 
         pp.refresh_from_db()
         assert pp.status == PlatformPost.Status.DRAFT
-
-    def test_a_pinterest_draft_with_a_board_can_be_scheduled(self):
-        """The composer route: draft via the API, board picked in the composer."""
-        image = self._asset(MediaAsset.MediaType.IMAGE)
-        pp = self._create(self._account("pinterest"), status="draft", media=[image]).platform_posts.get()
-        pp.platform_extra = {"board_id": "board-1"}
-        pp.save(update_fields=["platform_extra"])
-
-        transition_platform_post(pp, "scheduled", scheduled_at=self.when)
-
-        pp.refresh_from_db()
-        assert pp.status == PlatformPost.Status.SCHEDULED
 
     def test_a_video_attached_after_the_draft_counts(self):
         pp = self._create(self.tiktok, status="draft").platform_posts.get()

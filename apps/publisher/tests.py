@@ -327,32 +327,6 @@ class ResolvePublishCredentialsTest(SimpleTestCase):
 
         self.assertEqual(credentials["ig_user_id"], "17841400000000000")
 
-    @patch("apps.common.validators.is_safe_url", return_value=True)
-    @patch("apps.publisher.engine.resolve_platform_credentials", return_value={})
-    def test_bluesky_safe_pds_url_is_injected(self, _mock_resolve, _mock_is_safe_url):
-        account = MagicMock()
-        account.platform = "bluesky"
-        account.instance_url = "https://pds.example.com"
-        account.workspace.organization_id = "org-1"
-
-        credentials = _resolve_publish_credentials(account)
-
-        self.assertEqual(credentials["pds_url"], "https://pds.example.com")
-
-    @patch("apps.common.validators.is_safe_url", return_value=False)
-    @patch("apps.publisher.engine.resolve_platform_credentials", return_value={})
-    def test_bluesky_unsafe_pds_url_is_rejected(self, _mock_resolve, _mock_is_safe_url):
-        # The Bluesky pds_url sets the outbound host, so a URL that fails the SSRF
-        # check must not reach the provider — parity with the Mastodon gate.
-        account = MagicMock()
-        account.platform = "bluesky"
-        account.instance_url = "http://169.254.169.254"
-        account.workspace.organization_id = "org-1"
-
-        credentials = _resolve_publish_credentials(account)
-
-        self.assertNotIn("pds_url", credentials)
-
 
 class NonRetryableFailureTest(TestCase):
     """_publish_platform_post must honor the exception's ``retryable`` flag."""
@@ -768,22 +742,22 @@ class ResolvePostTypeFromMediaTypeTest(SimpleTestCase):
         it published the .mp4 as image_url.
         """
         self.assertEqual(self._resolve("instagram"), PostType.REEL)
-        self.assertEqual(self._resolve("instagram_login"), PostType.REEL)
+        self.assertEqual(self._resolve("instagram"), PostType.REEL)
 
     def test_a_lone_video_elsewhere_is_still_a_video(self):
-        for platform in ("facebook", "threads", "tiktok", "youtube"):
+        for platform in ("facebook", "tiktok", "youtube"):
             with self.subTest(platform=platform):
                 self.assertEqual(self._resolve(platform), PostType.VIDEO)
 
     def test_a_lone_image_on_instagram_is_still_an_image(self):
-        self.assertEqual(self._resolve("instagram_login", first_media_type="image"), PostType.IMAGE)
+        self.assertEqual(self._resolve("instagram", first_media_type="image"), PostType.IMAGE)
 
     def test_multi_media_still_wins_over_the_reel_rule(self):
-        self.assertEqual(self._resolve("instagram_login", media_count=2), PostType.CAROUSEL)
+        self.assertEqual(self._resolve("instagram", media_count=2), PostType.CAROUSEL)
 
     def test_an_explicit_hint_still_wins(self):
         self.assertEqual(
-            self._resolve("instagram_login", extra={"post_type": "story"}),
+            self._resolve("instagram", extra={"post_type": "story"}),
             PostType.STORY,
         )
 
@@ -813,7 +787,7 @@ class MediaTypePropagationTest(SimpleTestCase):
 
     def _dispatch(self, attachments):
         engine, platform_post, mock_provider = _build_dispatch_mocks(
-            platform="instagram_login",
+            platform="instagram",
             account_platform_id="ig-1",
         )
         platform_post.post.media_attachments.select_related.return_value.order_by.return_value = attachments

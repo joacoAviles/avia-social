@@ -148,15 +148,15 @@ take precedence over organization credentials in the actual resolver.
 candidate prefixes, active source resolution and inactive overrides without
 exporting tokens, full client IDs or secrets. Its `project_number` remains null
 until separately verified. The current findings and sanitized Cloud verification
-are in `output/youtube-review/project-inventory.json` and
-`output/youtube-review/cloud-project-verification.json`. The Cloud list also contains
+are in (evidencia local, no publicada) and
+(evidencia local, no publicada). The Cloud list also contains
 a named “YouTube API Key - Public Pages”; its value was not accessed and its Studio
 runtime use is unverified. Other registered BrightBean Platform clients are listed
 as metadata in the verification file, without claims about their functionality.
 
 ## Screenshot evidence
 
-Open `output/youtube-review/index.html` for matching before/after comparisons and
+Open (evidencia local, no publicada) for matching before/after comparisons and
 full-resolution links. `before/` runs the unchanged baseline commit
 `30ce27e3ef14b5ccd5b2f304edae3936916a6f0a`; `initial/` is the initial implementation
 review; `logo-review/` preserves the previous large-icon presentation;
@@ -231,7 +231,7 @@ type checking, Django checks, migration consistency and the commit secret scan
 passed. The full suite at the final PR revision is left to GitHub CI; the 2,521-test
 local result above predates the presentation refinements and generation fix.
 Focused checks and the final
-results are recorded in `output/youtube-review/validation.json`. Ruff matches
+results are recorded in (evidencia local, no publicada). Ruff matches
 CI's 0.15.9. Lint, formatting, mypy, Django checks, migration consistency checks,
 diff whitespace checks and the frontend build all passed. The final run used a
 memory-backed disposable PostgreSQL database after Docker disk exhaustion

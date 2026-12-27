@@ -49,7 +49,6 @@ urlpatterns = [
     path("compose/unsplash-search/", views.unsplash_search, name="unsplash_search"),
     path("compose/unsplash-import/", views.unsplash_import, name="unsplash_import"),
     path("compose/<uuid:post_id>/unsplash-import/", views.unsplash_import, name="unsplash_import_post"),
-    path("compose/pinterest-boards/<uuid:account_id>/", views.pinterest_boards, name="pinterest_boards"),
     path("compose/tiktok-creator-info/<uuid:account_id>/", views.tiktok_creator_info, name="tiktok_creator_info"),
     path("compose/<uuid:post_id>/media-picker/", views.media_picker, name="media_picker_post"),
     path("compose/<uuid:post_id>/attach-media/", views.attach_media, name="attach_media"),

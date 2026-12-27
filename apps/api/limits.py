@@ -59,14 +59,8 @@ PLATFORM_DAILY_POST_LIMIT: dict[str, int] = {
     "linkedin_company": 100,
     "facebook": 200,
     "instagram": 25,
-    "instagram_login": 25,
     "tiktok": 15,
     "youtube": 50,
-    "pinterest": 100,
-    "threads": 250,
-    "mastodon": 200,
-    "bluesky": 200,
-    "google_business": 50,
 }
 
 _DEFAULT_FALLBACK = 50

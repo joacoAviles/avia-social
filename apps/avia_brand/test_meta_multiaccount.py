@@ -108,26 +108,11 @@ def test_meta_wizard_keeps_secret_when_left_blank(session):
     )
 
 
-def test_meta_wizard_rejects_instagram_id_equal_to_meta_id(session):
-    client, ws, url = session
-    response = _meta(
-        client,
-        url,
-        meta_app_id="111111",
-        meta_app_secret="a",
-        instagram_app_id="111111",
-        instagram_app_secret="b",
-    )
-    assert response.status_code == 200
-    assert "Es el mismo número que el Meta App ID" in response.content.decode()
-    assert not PlatformCredential.objects.filter(organization=ws.organization).exists()
-
-
 def test_meta_wizard_requires_some_credentials(session):
     client, ws, url = session
     response = _meta(client, url)
     assert response.status_code == 200
-    assert "Ingresa al menos la app de Meta" in response.content.decode()
+    assert "Ingresa el App ID y el App Secret de Meta" in response.content.decode()
 
 
 def test_meta_test_button_validates_pair(session):

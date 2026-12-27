@@ -23,7 +23,7 @@
 
 ## About BrightBean Studio
 
-BrightBean Studio is an open-source, self-hostable social media management platform built for creators, agencies and SMBs. It does what Sendible, SocialPilot, or ContentStudio do, but free and without per-seat, per-channel, or per-workspace limits. Plan, compose, schedule, approve, publish, and monitor content across Facebook, Instagram, LinkedIn, TikTok, YouTube, Pinterest, Threads, Bluesky, Google Business Profile, Mastodon, and DEV.to from a single multi-workspace dashboard.
+BrightBean Studio is an open-source, self-hostable social media management platform built for creators, agencies and SMBs. It does what Sendible, SocialPilot, or ContentStudio do, but free and without per-seat, per-channel, or per-workspace limits. Plan, compose, schedule, approve, publish, and monitor content across Facebook, Instagram, LinkedIn, X, Reddit, TikTok and YouTube from a single multi-workspace dashboard.
 
 It's for people managing many client accounts under one roof who'd rather own their social stack than pay $100–300/month to a SaaS vendor. Every feature is available to every user. No paid tier, no feature gate, no upsell.
 
@@ -68,17 +68,10 @@ A free hosted version is available at [brightbean.xyz/studio](https://brightbean
 |---|:---:|:---:|:---:|:---:|
 | <img src="https://cdn.simpleicons.org/facebook" width="16" height="16"> Facebook | ✓ | ✓ | ✓ | ✓ |
 | <img src="https://cdn.simpleicons.org/instagram" width="16" height="16"> Instagram | ✓ | ✓ | ✓ | ✓ |
-| <img src="https://cdn.simpleicons.org/instagram" width="16" height="16"> Instagram (Direct) | ✓ | ✓ | ✓ | ✓ |
 | <img src="https://api.iconify.design/logos/linkedin-icon.svg" width="16" height="16"> LinkedIn (Personal) | ✓ | ✓ | — | ✓ |
 | <img src="https://api.iconify.design/logos/linkedin-icon.svg" width="16" height="16"> LinkedIn (Company) | ✓ | ✓ | — | ✓ |
 | <img src="https://cdn.simpleicons.org/tiktok" width="16" height="16"> TikTok | ✓ | — | — | ✓ |
 | <img src="https://cdn.simpleicons.org/youtube" width="16" height="16"> YouTube | ✓ | ✓ | — | ✓ |
-| <img src="https://cdn.simpleicons.org/pinterest" width="16" height="16"> Pinterest | ✓ | — | — | ✓ |
-| <img src="https://cdn.simpleicons.org/threads" width="16" height="16"> Threads | ✓ | ✓ | — | ✓ |
-| <img src="https://cdn.simpleicons.org/bluesky" width="16" height="16"> Bluesky | ✓ | ✓ | — | — |
-| <img src="https://api.iconify.design/logos/google-icon.svg" width="16" height="16"> Google Business Profile | ✓ | — | — | ✓ |
-| <img src="https://cdn.simpleicons.org/mastodon" width="16" height="16"> Mastodon | ✓ | ✓ | — | — |
-| <img src="https://cdn.simpleicons.org/devdotto/000000" width="16" height="16"> DEV.to | ✓ | — | — | — |
 
 ---
 
@@ -434,13 +427,13 @@ For example, if your `APP_URL` is `https://brightbean.example.com`, the Facebook
 
 > **TikTok:** use the slug `social1` instead of `tiktok` — TikTok rejects redirect URIs containing their brand name. See the [TikTok](#tiktok) section.
 
-### Meta (Facebook, Instagram, Threads)
+### Meta (Facebook and Instagram)
 
-Facebook and Instagram share the same Meta app credentials. Threads runs on the same Meta app but uses a **separate app identity** — its own App ID, App Secret, and redirect URI list (steps 6-7 below).
+Facebook and Instagram share the same Meta app credentials. Instagram accounts connect **through their linked Facebook Page** (classic Facebook Login); there is no separate Instagram Login flow.
 
 1. Go to [Meta for Developers](https://developers.facebook.com/) and create a new app (type: **Business**)
-2. Under **App Settings → Basic**, copy your **App ID** and **App Secret** — the plain ones, for Facebook and Instagram. Once the Threads use case is added this page also lists a **Threads App ID** / **Threads App Secret**; those are a different app identity and belong in the Threads variables in step 7, not here.
-3. In the App Dashboard, go to **Use cases** and add the following four use cases. For each use case, click into it and go to **Permissions and features** to add the required optional permissions:
+2. Under **App Settings → Basic**, copy your **App ID** and **App Secret** — the plain ones, for Facebook and Instagram.
+3. In the App Dashboard, go to **Use cases** and add the following use cases. For each use case, click into it and go to **Permissions and features** to add the required optional permissions:
 
    **Use case: "Manage everything on your Page"** (Facebook)
    - This use case auto-includes `business_management`, `pages_show_list`, and `public_profile`
@@ -453,16 +446,11 @@ Facebook and Instagram share the same Meta app credentials. Threads runs on the 
    **Use case: "Manage messaging & content on Instagram"** (Instagram)
    - Add these permissions: `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`, `instagram_manage_messages`, `pages_manage_metadata`
 
-   **Use case: "Access the Threads API"** (Threads)
-   - This use case auto-includes `threads_basic`
-   - Add these optional permissions: `threads_content_publish`, `threads_manage_insights`, `threads_manage_replies`
-
 4. Under **Facebook Login → Settings → Valid OAuth Redirect URIs**, add the following redirect URIs:
    ```
    {APP_URL}/social-accounts/callback/facebook/
    {APP_URL}/social-accounts/callback/instagram/
    ```
-   > **Threads is separate.** Its callback does **not** belong here — the Threads use case keeps its own redirect URI list. See step 7.
 5. **Webhooks (required for the inbox).** In the App Dashboard, go to **Webhooks** (also reachable via **Use cases → Manage everything on your Page → Webhooks**) and subscribe to the **Page** object:
    - **Callback URL:** `{APP_URL}/webhooks/facebook/`
    - **Verify token:** the value of `FACEBOOK_WEBHOOK_VERIFY_TOKEN` from your `.env` (any random string; generate one and set the env var before clicking *Verify and save*)
@@ -490,17 +478,6 @@ Facebook and Instagram share the same Meta app credentials. Threads runs on the 
    should be available to the login.
    Include `instagram_manage_messages` and `pages_manage_metadata` in that
    configuration too; changing the code's scope list does not change Meta's configuration.
-7. **Threads:** the "Access the Threads API" use case gets its own App ID, App Secret, and redirect URIs. Go to **Use cases → Access the Threads API → Settings** and add the Threads redirect URI:
-   ```
-   {APP_URL}/social-accounts/callback/threads/
-   ```
-   Then copy the **Threads App ID** and **Threads App Secret** (also listed under **App settings → Basic**, alongside — and different from — your Facebook App ID) and set:
-   ```
-   PLATFORM_THREADS_APP_ID=your-threads-app-id
-   PLATFORM_THREADS_APP_SECRET=your-threads-app-secret
-   ```
-   These have no fallback: until both are set, Threads shows as **Not Configured** on the connect page. Sending the Facebook App ID to Threads fails with error `4476002`.
-
 ### Instagram DMs and reply windows
 
 Both Instagram connectors receive DMs and supported incoming media in the unified
@@ -559,30 +536,6 @@ reply within 24 hours, duplicate/echo suppression, and an approved human support
 reply after 24 hours. Incoming media URLs may expire; open Instagram if an
 attachment cannot load. Outgoing media and new automated reply workflows are not
 included.
-
-### Instagram (Direct, via Instagram Login)
-
-The Instagram (Direct) connector uses the **Instagram API with Instagram Login** - a separate OAuth flow from the Facebook Login-based Instagram connector above. It works with **Professional** Instagram accounts (Business or Creator) **without** requiring a linked Facebook Page.
-
-> **Account-type requirement:** Personal Instagram accounts have no API access since the Instagram Basic Display API was retired on 2024-12-04. Users must convert their account to Professional first (free, in IG Settings → *Account type and tools* → *Switch to professional account*).
-
-1. In the same Meta app, go to **Use cases** and add the **"Instagram API"** use case
-2. Under **API setup with Instagram Login**, note your **Instagram App ID** and **Instagram App Secret** (these are different from your Facebook App ID/Secret)
-3. Go to **Permissions and features** and add the required permissions:
-   - `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_comments`, `instagram_business_manage_messages`, `instagram_business_manage_insights`
-4. Under **API setup with Instagram Login → Step 4: Set up Instagram business login**, click **Set up** and add the redirect URI (must match exactly, including the trailing slash):
-   ```
-   {APP_URL}/social-accounts/callback/instagram_login/
-   ```
-5. Under **API setup with Instagram Login → Step 3: Configure webhooks**, set:
-   - **Callback URL:** `{APP_URL}/webhooks/instagram_login/`
-   - **Verify token:** the value of `INSTAGRAM_LOGIN_WEBHOOK_VERIFY_TOKEN` from your `.env` (any random string; generate one and set the env var before clicking Verify and save). After verification, subscribe to the `messages`, `comments`, and `mentions` fields.
-6. Set the environment variables:
-   ```
-   PLATFORM_INSTAGRAM_APP_ID=your-instagram-app-id
-   PLATFORM_INSTAGRAM_APP_SECRET=your-instagram-app-secret
-   INSTAGRAM_LOGIN_WEBHOOK_VERIFY_TOKEN=your-random-verify-token
-   ```
 
 ### LinkedIn
 
@@ -650,9 +603,9 @@ If you set only the Path B (Company) credentials, Brightbean Studio automaticall
    ```
 7. For production review, record the demo video against a TikTok **Sandbox** showing every requested scope in use.
 
-### Google (YouTube, Google Business Profile)
+### Google (YouTube)
 
-YouTube and Google Business Profile share the same Google Cloud credentials.
+YouTube uses its own Google Cloud OAuth credentials.
 
 YouTube analytics uses native channel reports: views, total watch time, average
 percentage viewed, likes, comments, shares and subscribers gained. The 7/30/90-day
@@ -687,7 +640,6 @@ before enabling enforcement. Intelligence is outside this remediation.
 2. Enable the following APIs under **APIs & Services → Library**:
    - **YouTube Data API v3** (for YouTube)
    - **YouTube Analytics API** (for native YouTube channel reports)
-   - **My Business Account Management API**, **My Business Business Information API**, and **Google My Business API** (for Google Business Profile)
 3. Go to **APIs & Services → Credentials** and create an **OAuth 2.0 Client ID** (type: Web application)
 4. Add the following redirect URIs under **Authorized redirect URIs**:
    ```
@@ -697,49 +649,11 @@ before enabling enforcement. Intelligence is outside this remediation.
 5. Copy the **Client ID** and **Client Secret**
 6. Required scopes:
    - **YouTube:** `https://www.googleapis.com/auth/youtube.upload`, `https://www.googleapis.com/auth/youtube.readonly`, `https://www.googleapis.com/auth/youtube.force-ssl`, `https://www.googleapis.com/auth/yt-analytics.readonly`
-   - **Google Business Profile:** `https://www.googleapis.com/auth/business.manage`
 7. Set the environment variables:
    ```
    PLATFORM_GOOGLE_CLIENT_ID=your-client-id
    PLATFORM_GOOGLE_CLIENT_SECRET=your-client-secret
    ```
-
-### Pinterest
-
-1. Go to the [Pinterest Developer Portal](https://developers.pinterest.com/) and create a new app
-2. Under your app settings, add the redirect URI:
-   ```
-   {APP_URL}/social-accounts/callback/pinterest/
-   ```
-3. Copy the **App ID** and **App Secret**
-4. Required scopes: `user_accounts:read`, `boards:read`, `boards:write`, `pins:read`, `pins:write`
-5. Set the environment variables:
-   ```
-   PLATFORM_PINTEREST_APP_ID=your-app-id
-   PLATFORM_PINTEREST_APP_SECRET=your-app-secret
-   ```
-
-### Bluesky
-
-No developer app registration needed. Users connect by entering their Bluesky handle and an **App Password**:
-
-1. Log in to [Bluesky](https://bsky.app/)
-2. Go to **Settings → Privacy and Security → App Passwords**
-3. Create a new app password and use it when connecting your account in Brightbean Studio
-
-### Mastodon
-
-No developer app registration needed. Brightbean Studio automatically registers an OAuth application on each Mastodon instance when a user connects their account. Users just need to enter their instance URL (e.g., `mastodon.social`).
-
-### DEV.to
-
-No developer app registration needed. Users connect by entering a personal **API key**:
-
-1. Log in to [DEV.to](https://dev.to/) and open **[Settings → Extensions](https://dev.to/settings/extensions)**
-2. Under **DEV Community API Keys**, enter a description (e.g. `Brightbean`) and click **Generate API Key**
-3. Copy the generated key and paste it when connecting your account in Brightbean Studio
-
-Posts publish as DEV.to articles (title + Markdown body). The key can be revoked at any time from the same settings page.
 
 ## Inbox: Backfill Historical Messages
 
@@ -905,16 +819,13 @@ Make sure the Tailwind watcher is running: `cd theme/static_src && npm run start
 **OAuth callback errors ("redirect URI mismatch")**
 The redirect URI registered on the platform must exactly match `{APP_URL}/social-accounts/callback/{platform}/`. Check that `APP_URL` in `.env` matches the URL you're accessing (including `http` vs `https` and port number).
 
-**Threads: "No app ID was provided in the request" (error `4476002`)**
-Threads uses its own App ID, not the Facebook one. Set `PLATFORM_THREADS_APP_ID` / `PLATFORM_THREADS_APP_SECRET` from **Use cases → Access the Threads API → Settings**, and register `{APP_URL}/social-accounts/callback/threads/` in that same panel — the Facebook Login redirect URI list does not cover Threads. See the [Meta](#meta-facebook-instagram-threads) section.
-
 **Background tasks not running (posts not publishing)**
 Make sure the worker is running: `python manage.py run_studio_worker`. In Docker: check `docker compose logs worker`.
 
 **A post is stuck on "Publishing"**
 It shouldn't stay there. `confirm_pending_publishes` runs every 60s and settles anything in that status: asynchronous publishes (TikTok accepts the upload, then transcodes) are confirmed against the platform and marked published or failed with the platform's own reason, and a post whose worker died mid-publish is failed after `PUBLISHER_STALE_PUBLISHING_TIMEOUT` so it becomes editable and retryable again. It is never re-published automatically - we can't tell "the platform never saw it" from "the platform took it and we crashed before recording that", and a duplicate video on a live account can't be undone. A third case is kept distinct on purpose: when the platform accepted the upload but we can't reach it to ask what happened, the sweep keeps reconciling for `PUBLISHER_UNCONFIRMED_TIMEOUT` (6h by default) and, if it never learns the answer, fails the post with copy that tells the user to **check the account before republishing** rather than to try again - the post may already be live. If posts sit on "Publishing" for longer than that, the worker isn't running (see above) or is being killed repeatedly - check its memory.
 
-**Uploaded images 404 in production (and Instagram/Facebook/Pinterest posts fail)**
+**Uploaded images 404 in production (and Instagram/Facebook posts fail)**
 With `STORAGE_BACKEND=local`, `/media/` must be publicly reachable. Check that `SERVE_MEDIA` is not set to `false` unless your reverse proxy serves `MEDIA_ROOT` at that same path, and that `MEDIA_ROOT` is on a persistent volume. Those platforms fetch attachment URLs server-side, so a 404 there fails the publish, not just the thumbnail.
 
 ## Contributing

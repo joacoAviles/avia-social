@@ -16,21 +16,6 @@ urlpatterns = [
         views.connect_platform,
         name="connect",
     ),
-    path(
-        "<uuid:workspace_id>/connect/bluesky/",
-        views.connect_bluesky,
-        name="connect_bluesky",
-    ),
-    path(
-        "<uuid:workspace_id>/connect/mastodon/",
-        views.connect_mastodon,
-        name="connect_mastodon",
-    ),
-    path(
-        "<uuid:workspace_id>/connect/devto/",
-        views.connect_devto,
-        name="connect_devto",
-    ),
     # OAuth callback (not workspace-scoped - platform redirects here)
     path(
         "callback/<str:platform>/",

@@ -229,3 +229,7 @@ backups/
 test-results.txt
 
 .cloudflare/
+
+# Evidencia local de revisiones de plataformas (capturas de cuentas reales, no se publica)
+output/
+.claude/

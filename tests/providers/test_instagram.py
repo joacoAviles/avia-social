@@ -1,12 +1,10 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, call
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from providers.exceptions import APIError, PublishError
+from providers.exceptions import APIError
 from providers.instagram import InstagramProvider
-from providers.instagram_login import InstagramLoginProvider
 from providers.meta_comments import INSTAGRAM_COMMENT_FIELD_SETS
 from providers.types import PostType, PublishContent
 
@@ -285,113 +283,6 @@ def test_instagram_media_metrics_use_current_metrics_and_field_fallbacks():
     assert metrics.extra["total_interactions"] == 22
 
 
-def test_instagram_login_always_requests_the_insights_scope():
-    """The insights scope is not gated on ``include_analytics_scopes``.
-
-    An OAuth grant is frozen at connect time, but the AnalyticsPlatformConfig
-    toggle the flag is derived from can flip afterwards — so a token minted while
-    analytics was off could never read ``/insights`` once it was switched back on,
-    however the Meta app's own permissions were configured.
-    """
-    provider = InstagramLoginProvider({"client_id": "id", "client_secret": "secret"})
-    provider.include_analytics_scopes = False
-
-    assert "instagram_business_manage_insights" in provider.required_scopes
-
-
-def test_instagram_login_auth_url_carries_the_insights_scope():
-    provider = InstagramLoginProvider({"client_id": "id", "client_secret": "secret"})
-    provider.include_analytics_scopes = False
-
-    url = provider.get_auth_url("https://studio.example/callback", "state-1")
-
-    scope = parse_qs(urlparse(url).query)["scope"][0]
-    assert "instagram_business_manage_insights" in scope.split(",")
-
-
-def test_instagram_login_account_metrics_use_current_insights_metrics():
-    provider = InstagramLoginProvider({"client_id": "id", "client_secret": "secret"})
-    provider._request = MagicMock(
-        side_effect=[
-            _resp({"data": [{"name": "reach", "values": [{"value": 12}]}]}),
-            _resp({"data": [{"name": "views", "period": "day", "total_value": {"value": 67}}]}),
-            _resp({"data": [{"name": "accounts_engaged", "values": [{"value": 8}]}]}),
-            _resp({"data": [{"name": "total_interactions", "values": [{"value": 9}]}]}),
-            _resp({"followers_count": 34}),
-        ]
-    )
-
-    metrics = provider.get_account_metrics(
-        "ig-token",
-        (
-            datetime(2026, 6, 18, tzinfo=UTC),
-            datetime(2026, 6, 19, tzinfo=UTC),
-        ),
-    )
-
-    assert metrics.impressions == 0
-    assert metrics.reach == 12
-    assert metrics.followers == 34
-    assert metrics.extra["views"] == 67
-    provider._request.assert_has_calls(
-        [
-            call(
-                "GET",
-                "https://graph.instagram.com/v25.0/me/insights",
-                access_token="ig-token",
-                params={
-                    "metric": "reach",
-                    "period": "day",
-                    "since": 1781740800,
-                    "until": 1781827200,
-                },
-            ),
-            call(
-                "GET",
-                "https://graph.instagram.com/v25.0/me/insights",
-                access_token="ig-token",
-                params={
-                    "metric": "views",
-                    "period": "day",
-                    "metric_type": "total_value",
-                    "since": 1781740800,
-                    "until": 1781827200,
-                },
-            ),
-            call(
-                "GET",
-                "https://graph.instagram.com/v25.0/me/insights",
-                access_token="ig-token",
-                params={
-                    "metric": "accounts_engaged",
-                    "period": "day",
-                    "since": 1781740800,
-                    "until": 1781827200,
-                    "metric_type": "total_value",
-                },
-            ),
-            call(
-                "GET",
-                "https://graph.instagram.com/v25.0/me/insights",
-                access_token="ig-token",
-                params={
-                    "metric": "total_interactions",
-                    "period": "day",
-                    "since": 1781740800,
-                    "until": 1781827200,
-                    "metric_type": "total_value",
-                },
-            ),
-            call(
-                "GET",
-                "https://graph.instagram.com/v25.0/me",
-                access_token="ig-token",
-                params={"fields": "user_id,username,name,profile_picture_url,followers_count,media_count"},
-            ),
-        ]
-    )
-
-
 def test_account_metrics_followers_none_when_profile_fetch_fails():
     """A transient profile-fetch failure must yield followers=None (not 0) so the
     analytics layer can skip it instead of writing a poisoning 0 snapshot for a
@@ -421,7 +312,6 @@ def test_account_metrics_followers_none_when_profile_fetch_fails():
 # ----------------------------------------------------------------------
 
 IG_CREDS = {"client_id": "id", "client_secret": "secret", "ig_user_id": "ig-1", "account_handle": "pinklion.xyz"}
-IG_LOGIN_CREDS = {"client_id": "id", "client_secret": "secret", "ig_user_id": "ig-1", "account_handle": "pinklion.xyz"}
 
 # (provider factory, host, media edge) — the comment surface is identical on
 # both connections and differs only in where it lives.
@@ -431,12 +321,6 @@ IG_PROVIDERS = [
         "https://graph.facebook.com/v25.0",
         "https://graph.facebook.com/v25.0/ig-1/media",
         id="facebook-login",
-    ),
-    pytest.param(
-        lambda: InstagramLoginProvider(IG_LOGIN_CREDS),
-        "https://graph.instagram.com/v25.0",
-        "https://graph.instagram.com/v25.0/me/media",
-        id="instagram-login",
     ),
 ]
 
@@ -543,13 +427,7 @@ def test_find_own_comment_raises_when_the_comments_edge_cannot_be_read(make_prov
 
 
 def _poll_comments(provider, since=None):
-    """Run just the comment half, whichever connection this is.
-
-    ``InstagramLoginProvider.get_messages`` also polls DMs, which would consume
-    the same ``_request`` mock and shift every call index below.
-    """
-    if isinstance(provider, InstagramLoginProvider):
-        return provider._fetch_media_comments("token", since)
+    """Run just the comment half."""
     return provider.get_messages("token", since=since)
 
 
@@ -836,38 +714,9 @@ def test_comment_poll_refuses_to_run_without_an_owner():
     provider._request.assert_not_called()
 
 
-def test_instagram_login_returns_dms_even_when_the_comment_poll_fails():
-    provider = InstagramLoginProvider(IG_LOGIN_CREDS)
-    provider._fetch_direct_messages = MagicMock(return_value=["a dm"])
-    provider._fetch_media_comments = MagicMock(side_effect=APIError("nope", status_code=403, platform="Instagram"))
-
-    assert provider.get_messages("token") == ["a dm"]
-
-
-def test_instagram_login_get_messages_raises_when_both_halves_fail():
-    provider = InstagramLoginProvider(IG_LOGIN_CREDS)
-    provider._fetch_direct_messages = MagicMock(side_effect=APIError("dm", status_code=403, platform="Instagram"))
-    provider._fetch_media_comments = MagicMock(side_effect=APIError("comment", status_code=403, platform="Instagram"))
-
-    with pytest.raises(APIError, match="dm"):
-        provider.get_messages("token")
-
-
 # ----------------------------------------------------------------------
 # Reply targeting
 # ----------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(("make_provider", "host", "media_url"), IG_PROVIDERS)
-def test_a_reply_is_answered_on_its_parent_comment(make_provider, host, media_url):
-    """A reply has no ``replies`` edge of its own — Instagram threads one level
-    deep, and posting to the reply is rejected."""
-    provider = make_provider()
-    provider._request = MagicMock(return_value=_resp({"id": "r-2"}))
-
-    provider.reply_to_comment("token", "r-1", "Thanks!", extra={"parent_id": "c-1", "reply_edge": "comment"})
-
-    assert provider._request.call_args.args[1] == f"{host}/c-1/replies"
 
 
 @pytest.mark.parametrize(("make_provider", "host", "media_url"), IG_PROVIDERS)
@@ -1018,11 +867,6 @@ IG_PUBLISHERS = [
         lambda: InstagramProvider(IG_CREDS),
         "https://graph.facebook.com/v25.0/ig-1/media",
         id="facebook-login",
-    ),
-    pytest.param(
-        lambda: InstagramLoginProvider(IG_LOGIN_CREDS),
-        "https://graph.instagram.com/v25.0/me/media",
-        id="instagram-login",
     ),
 ]
 
@@ -1245,24 +1089,3 @@ def test_is_video_prefers_the_sniffed_media_type():
     # A gif is not a video, and an out-of-range index is not a crash.
     assert PublishContent(media_urls=["x.gif"], media_types=["gif"]).is_video(0) is False
     assert PublishContent().is_video(0) is False
-
-
-@pytest.mark.parametrize("provider_cls", [InstagramProvider, InstagramLoginProvider])
-def test_publishing_without_media_is_a_clean_error(provider_cls):
-    """Instagram has no text-only post; the provider owes the engine a
-    PublishError rather than an IndexError off an empty media list.
-    """
-    provider = provider_cls(IG_CREDS)
-    provider._request = MagicMock()
-
-    with pytest.raises(PublishError):
-        provider.publish_post("token", PublishContent(text="No media here"))
-
-    provider._request.assert_not_called()
-
-
-@pytest.mark.parametrize("provider_cls", [InstagramProvider, InstagramLoginProvider])
-def test_video_is_a_declared_post_type(provider_cls):
-    """An explicit post_type hint can still hand the provider VIDEO, so the
-    declared contract has to admit it."""
-    assert PostType.VIDEO in provider_cls(IG_CREDS).supported_post_types

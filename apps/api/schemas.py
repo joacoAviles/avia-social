@@ -65,13 +65,13 @@ class AccountSummary(Schema):
     )
     needs_title: bool = Field(
         False,
-        description="True when the platform requires a title (YouTube, Pinterest). When false, the title field is ignored.",
+        description="True when the platform requires a title (YouTube). When false, the title field is ignored.",
     )
     supports_first_comment: bool = Field(
         True,
         description=(
             "True when the platform can auto-post a first comment after publish. "
-            "False for TikTok, Pinterest, Bluesky, Google Business. "
+            "False for TikTok. "
             "LinkedIn Personal returns false when authorized via OIDC instead of the Community Management API. "
             "If false, ``first_comment`` is silently dropped at publish time."
         ),
@@ -86,7 +86,7 @@ class AccountSummary(Schema):
     requires_media: bool = Field(
         False,
         description=(
-            "True when the platform can't publish text alone (Instagram, Pinterest, and the "
+            "True when the platform can't publish text alone (Instagram and the "
             "``requires_video`` platforms). Scheduling a post with no ``media_asset_ids`` is "
             "rejected with 422."
         ),
@@ -182,7 +182,7 @@ class CreatePostRequest(Schema):
     title: str = Field(
         "",
         max_length=255,
-        description="Required on platforms where ``needs_title=true`` (YouTube, Pinterest). Ignored otherwise.",
+        description="Required on platforms where ``needs_title=true`` (YouTube). Ignored otherwise.",
     )
     first_comment: str = Field(
         "",
@@ -190,8 +190,8 @@ class CreatePostRequest(Schema):
         description=(
             "Auto-posted as a reply ~120s after the main post lands. "
             "Silently dropped at publish time when the target account's "
-            "``supports_first_comment`` is false (TikTok, Pinterest, "
-            "Bluesky, Google Business; LinkedIn Personal in OIDC mode)."
+            "``supports_first_comment`` is false (TikTok; "
+            "LinkedIn Personal in OIDC mode)."
         ),
     )
     internal_notes: str = Field(
@@ -587,7 +587,7 @@ class AccountAnalyticsResponse(Schema):
         ...,
         description=(
             "``false`` for platforms whose APIs don't expose aggregate analytics "
-            "(currently LinkedIn Personal, Bluesky, Mastodon). Metric arrays are empty when false."
+            "(currently LinkedIn Personal). Metric arrays are empty when false."
         ),
     )
     unavailable_reason: str | None = Field(

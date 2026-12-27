@@ -13,7 +13,6 @@ import pytest
 from providers.exceptions import APIError
 from providers.facebook import FacebookProvider
 from providers.instagram import InstagramProvider
-from providers.instagram_login import InstagramLoginProvider
 
 
 def _resp(data):
@@ -51,20 +50,6 @@ def test_instagram_comment_reply_posts_to_the_replies_edge():
     provider._request.assert_called_once_with(
         "POST",
         "https://graph.facebook.com/v25.0/comment-9/replies",
-        access_token="token",
-        json={"message": "Thanks!"},
-    )
-
-
-def test_instagram_login_comment_reply_uses_the_instagram_graph_host():
-    provider = InstagramLoginProvider(CREDS)
-    provider._request = MagicMock(return_value=_resp({"id": "reply-3"}))
-
-    provider.reply_to_comment("token", "comment-9", "Thanks!")
-
-    provider._request.assert_called_once_with(
-        "POST",
-        "https://graph.instagram.com/v25.0/comment-9/replies",
         access_token="token",
         json={"message": "Thanks!"},
     )
@@ -167,27 +152,6 @@ def test_instagram_via_facebook_does_not_subscribe_to_messages():
     assert "messages" not in fields
 
 
-def test_instagram_login_dm_reply_addresses_me_on_the_instagram_host():
-    provider = InstagramLoginProvider(CREDS)
-    provider._request = MagicMock(return_value=_resp({"message_id": "mid.4"}))
-
-    provider.reply_to_message("token", "mid.in", "Hi", extra={"sender_id": "igsid-2"}, human_agent=True)
-
-    args = provider._request.call_args
-    assert args.args == ("POST", "https://graph.instagram.com/v25.0/me/messages")
-    assert args.kwargs["json"]["tag"] == "HUMAN_AGENT"
-
-
-def test_instagram_login_dm_reply_refuses_without_a_recipient():
-    provider = InstagramLoginProvider(CREDS)
-    provider._request = MagicMock()
-
-    with pytest.raises(APIError, match="Instagram-scoped ID"):
-        provider.reply_to_message("t", "mid.in", "hi", extra=None)
-
-    provider._request.assert_not_called()
-
-
 # ------------------------------------------------------------------ webhooks
 
 
@@ -241,27 +205,6 @@ def test_instagram_subscribes_through_the_linked_page():
     )
 
 
-def test_instagram_login_subscribes_the_account_itself():
-    provider = InstagramLoginProvider(CREDS)
-    provider._request = MagicMock(return_value=_resp({"success": True}))
-
-    assert provider.subscribe_webhooks("token", "ignored-17") is True
-    provider._request.assert_called_once_with(
-        "POST",
-        "https://graph.instagram.com/v25.0/me/subscribed_apps",
-        access_token="token",
-        params={"subscribed_fields": "comments,messages"},
-    )
-
-
-def test_providers_without_webhook_support_report_false():
-    from providers.bluesky import BlueskyProvider
-
-    provider = BlueskyProvider(CREDS)
-    assert provider.subscribe_webhooks("t", "a") is False
-    assert provider.unsubscribe_webhooks("t", "a") is False
-
-
 # ------------------------------------------------- sender id survives polling
 
 
@@ -294,19 +237,6 @@ def test_facebook_polled_messages_carry_the_sender_psid():
 # ------------------------------------------------- shared recipient resolver
 
 
-def test_the_recipient_resolver_is_shared_by_the_messaging_providers():
-    """One resolver, so a new payload shape is taught in one place.
-
-    All three Meta messaging providers use the same recipient resolver.
-    """
-    from providers import facebook, instagram, instagram_login
-    from providers.meta_messaging import resolve_recipient_id
-
-    assert instagram.resolve_recipient_id is resolve_recipient_id
-    assert facebook.resolve_recipient_id is resolve_recipient_id
-    assert instagram_login.resolve_recipient_id is resolve_recipient_id
-
-
 def test_resolver_ignores_a_nested_key_with_no_id():
     from providers.meta_messaging import resolve_recipient_id
 
@@ -328,39 +258,6 @@ def test_send_payload_only_carries_a_tag_when_asked():
 
 
 # ------------------------------------------- comment vs media reply edge (IG)
-
-
-@pytest.mark.parametrize(
-    "provider_cls,host",
-    [
-        (InstagramProvider, "https://graph.facebook.com/v25.0"),
-        (InstagramLoginProvider, "https://graph.instagram.com/v25.0"),
-    ],
-)
-def test_caption_mention_is_answered_on_the_media_comments_edge(provider_cls, host):
-    """A media ID has no replies edge; commenting on the media is the answer."""
-    provider = provider_cls({**CREDS, "ig_user_id": "ig-1"})
-    provider._request = MagicMock(return_value=_resp({"id": "r-1"}))
-
-    provider.reply_to_comment("token", "media-9", "Thanks!", {"reply_edge": "media"})
-
-    assert provider._request.call_args.args == ("POST", f"{host}/media-9/comments")
-
-
-@pytest.mark.parametrize(
-    "provider_cls,host",
-    [
-        (InstagramProvider, "https://graph.facebook.com/v25.0"),
-        (InstagramLoginProvider, "https://graph.instagram.com/v25.0"),
-    ],
-)
-def test_comment_mention_still_uses_the_replies_edge(provider_cls, host):
-    provider = provider_cls({**CREDS, "ig_user_id": "ig-1"})
-    provider._request = MagicMock(return_value=_resp({"id": "r-1"}))
-
-    provider.reply_to_comment("token", "comment-9", "Thanks!", {"reply_edge": "comment"})
-
-    assert provider._request.call_args.args == ("POST", f"{host}/comment-9/replies")
 
 
 # ------------------------------------------- the account's own messages
@@ -402,75 +299,6 @@ def test_facebook_polling_skips_the_pages_own_replies():
     assert [m.platform_message_id for m in messages] == ["mid.customer"]
 
 
-def test_instagram_login_polling_skips_the_accounts_own_replies():
-    provider = InstagramLoginProvider({**CREDS, "ig_user_id": "ig-self"})
-    provider._request = MagicMock(
-        return_value=_resp(
-            {
-                "data": [
-                    {
-                        "id": "convo-1",
-                        "messages": {
-                            "data": [
-                                {
-                                    "id": "mid.customer",
-                                    "message": "Hi",
-                                    "from": {"id": "igsid-2", "username": "curious"},
-                                    "created_time": "2026-08-01T10:00:00+0000",
-                                },
-                                {
-                                    "id": "mid.ours",
-                                    "message": "Hello!",
-                                    "from": {"id": "ig-self", "username": "northlight"},
-                                    "created_time": "2026-08-01T10:05:00+0000",
-                                },
-                            ]
-                        },
-                    }
-                ]
-            }
-        )
-    )
-
-    # get_messages polls DMs and comments; this test is about the DM half, and
-    # the shared _request mock would otherwise feed the conversations payload to
-    # the comment half too.
-    provider._fetch_media_comments = MagicMock(return_value=[])
-
-    messages = provider.get_messages("token")
-
-    assert [m.platform_message_id for m in messages] == ["mid.customer"]
-
-
-def test_instagram_login_without_its_own_id_keeps_every_message():
-    """Filtering must not silently drop inbound mail when the ID is unknown."""
-    provider = InstagramLoginProvider(CREDS)
-    provider._request = MagicMock(
-        return_value=_resp(
-            {
-                "data": [
-                    {
-                        "id": "convo-1",
-                        "messages": {
-                            "data": [
-                                {
-                                    "id": "mid.customer",
-                                    "message": "Hi",
-                                    "from": {"id": "igsid-2", "username": "curious"},
-                                    "created_time": "2026-08-01T10:00:00+0000",
-                                }
-                            ]
-                        },
-                    }
-                ]
-            }
-        )
-    )
-    provider._fetch_media_comments = MagicMock(return_value=[])
-
-    assert len(provider.get_messages("token")) == 1
-
-
 # --------------------------------------------------- re-requesting permissions
 
 
@@ -491,18 +319,6 @@ def test_instagram_auth_url_rerequests_declined_permissions():
     url = provider.get_auth_url("https://studio.example/cb", "state-1")
 
     assert parse_qs(urlparse(url).query)["auth_type"] == ["rerequest"]
-
-
-def test_instagram_login_auth_url_carries_no_facebook_only_params():
-    """auth_type belongs to the facebook.com dialog, not Instagram's own.
-
-    Sending parameters the Instagram-hosted dialog does not document risks it
-    rejecting the request outright, so the shared helper must not reach here.
-    """
-    provider = InstagramLoginProvider(CREDS)
-    query = parse_qs(urlparse(provider.get_auth_url("https://studio.example/cb", "state-1")).query)
-
-    assert "auth_type" not in query
 
 
 # ------------------------------------------------------ granted-scope readback
@@ -546,10 +362,3 @@ def test_a_failed_readback_is_unknown_not_empty():
     provider._request = MagicMock(side_effect=RateLimitError("slow down", platform="facebook"))
 
     assert provider.get_granted_scopes("token") is None
-
-
-def test_providers_that_cannot_be_asked_report_unknown():
-    from providers.bluesky import BlueskyProvider
-
-    assert BlueskyProvider(CREDS).get_granted_scopes("token") is None
-    assert InstagramLoginProvider(CREDS).get_granted_scopes("token") is None

@@ -4,9 +4,6 @@
 one for the Pages themselves, one for the Instagram Business accounts linked to
 them — so the cursor walking, the time budget and the CREATE_CONTENT rule live
 here rather than being copied into each.
-
-``InstagramLoginProvider`` drives Instagram's own API and deliberately uses none
-of this.
 """
 
 from __future__ import annotations

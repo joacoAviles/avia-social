@@ -60,7 +60,6 @@ def reply_eligibility(message, *, origin=PROGRAMMATIC, actor=None, credentials=N
     scope = {
         "facebook": "pages_messaging",
         "instagram": "instagram_manage_messages",
-        "instagram_login": "instagram_business_manage_messages",
     }[account.platform]
     if scope in account.missing_scopes:
         return blocked("Reconnect this account and grant its messaging permission.")

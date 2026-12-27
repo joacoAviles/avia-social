@@ -224,7 +224,7 @@ def test_sync_account_metrics_refetches_today_when_forced(workspace):
 
     account = SocialAccount.objects.create(
         workspace=workspace,
-        platform="instagram_login",
+        platform="instagram",
         account_platform_id="ig-direct-1",
         account_name="Direct IG",
         follower_count=500,  # non-zero, so the follower-refresh override can't be what re-fetches
@@ -260,13 +260,13 @@ def test_backfill_forces_todays_refetch(workspace):
 
     account = SocialAccount.objects.create(
         workspace=workspace,
-        platform="instagram_login",
+        platform="instagram",
         account_platform_id="ig-direct-2",
         account_name="Direct IG",
         oauth_access_token="token",
         connection_status=SocialAccount.ConnectionStatus.CONNECTED,
     )
-    AnalyticsPlatformConfig.objects.update_or_create(platform="instagram_login", defaults={"is_enabled": True})
+    AnalyticsPlatformConfig.objects.update_or_create(platform="instagram", defaults={"is_enabled": True})
 
     with patch("apps.analytics.tasks._sync_account_metrics") as sync:
         backfill_account_analytics.now(str(account.id))
@@ -284,7 +284,7 @@ def test_resolve_provider_carries_instagram_login_credentials(workspace):
 
     account = SocialAccount.objects.create(
         workspace=workspace,
-        platform="instagram_login",
+        platform="instagram",
         account_platform_id="ig-direct-1",
         account_name="Direct IG",
         account_handle="direct.ig",

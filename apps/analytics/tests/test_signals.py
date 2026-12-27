@@ -24,7 +24,7 @@ def workspace(db):
     return Workspace.objects.create(organization=org, name="Analytics Signals WS")
 
 
-def _account(workspace, *, platform="instagram_login", status=SocialAccount.ConnectionStatus.CONNECTED):
+def _account(workspace, *, platform="instagram", status=SocialAccount.ConnectionStatus.CONNECTED):
     return SocialAccount.objects.create(
         workspace=workspace,
         platform=platform,
@@ -70,9 +70,9 @@ def _toggle(platform, *, is_enabled):
 class TestPlatformEnableQueuesBackfill:
     def test_switching_on_queues_each_connected_account_deduped(self, workspace):
         account = _account(workspace)
-        _set_enabled("instagram_login", is_enabled=False)
+        _set_enabled("instagram", is_enabled=False)
 
-        backfill, config = _toggle("instagram_login", is_enabled=True)
+        backfill, config = _toggle("instagram", is_enabled=True)
 
         backfill.assert_called_once_with(str(account.id), remove_existing_tasks=True)
         assert getattr(config, BACKFILL_QUEUED_ATTR) == 1
@@ -82,67 +82,67 @@ class TestPlatformEnableQueuesBackfill:
         from django.test import TestCase
 
         account = _account(workspace)
-        _set_enabled("instagram_login", is_enabled=False)
+        _set_enabled("instagram", is_enabled=False)
 
         with (
             patch("apps.analytics.tasks.backfill_account_analytics") as backfill,
             TestCase.captureOnCommitCallbacks(execute=True),
         ):
             AnalyticsPlatformConfig.objects.update_or_create(
-                platform="instagram_login",
+                platform="instagram",
                 defaults={"is_enabled": True},
             )
 
         backfill.assert_called_once_with(str(account.id), remove_existing_tasks=True)
 
     def test_a_platform_with_no_analytics_api_queues_nothing(self, workspace):
-        """``bluesky`` is listed in the admin but has no analytics API at all.
+        """``linkedin_personal`` is listed in the admin but has no analytics API at all.
 
         Queueing would insert a task per account that returns immediately from
         ``backfill_account_analytics``'s own availability check.
         """
-        _account(workspace, platform="bluesky")
-        _set_enabled("bluesky", is_enabled=False)
+        _account(workspace, platform="linkedin_personal")
+        _set_enabled("linkedin_personal", is_enabled=False)
 
-        backfill, config = _toggle("bluesky", is_enabled=True)
+        backfill, config = _toggle("linkedin_personal", is_enabled=True)
 
         backfill.assert_not_called()
         assert not hasattr(config, BACKFILL_QUEUED_ATTR)
 
     def test_a_disconnected_account_is_left_alone(self, workspace):
         _account(workspace, status=SocialAccount.ConnectionStatus.DISCONNECTED)
-        _set_enabled("instagram_login", is_enabled=False)
+        _set_enabled("instagram", is_enabled=False)
 
-        backfill, config = _toggle("instagram_login", is_enabled=True)
+        backfill, config = _toggle("instagram", is_enabled=True)
 
         backfill.assert_not_called()
         assert getattr(config, BACKFILL_QUEUED_ATTR) == 0
 
     def test_accounts_on_other_platforms_are_left_alone(self, workspace):
         _account(workspace, platform="facebook")
-        _set_enabled("instagram_login", is_enabled=False)
+        _set_enabled("instagram", is_enabled=False)
 
-        backfill, _ = _toggle("instagram_login", is_enabled=True)
+        backfill, _ = _toggle("instagram", is_enabled=True)
 
         backfill.assert_not_called()
 
     def test_resaving_an_already_enabled_row_queues_nothing(self, workspace):
         _account(workspace)
-        _set_enabled("instagram_login", is_enabled=True)
+        _set_enabled("instagram", is_enabled=True)
 
-        backfill, config = _toggle("instagram_login", is_enabled=True)
+        backfill, config = _toggle("instagram", is_enabled=True)
 
         backfill.assert_not_called()
         assert not hasattr(config, BACKFILL_QUEUED_ATTR)
 
     def test_switching_a_platform_off_queues_nothing(self, workspace):
         _account(workspace)
-        _set_enabled("instagram_login", is_enabled=True)
+        _set_enabled("instagram", is_enabled=True)
 
-        backfill, _ = _toggle("instagram_login", is_enabled=False)
+        backfill, _ = _toggle("instagram", is_enabled=False)
 
         backfill.assert_not_called()
-        assert AnalyticsPlatformConfig.objects.get(platform="instagram_login").is_enabled is False
+        assert AnalyticsPlatformConfig.objects.get(platform="instagram").is_enabled is False
 
     def test_creating_a_row_is_not_a_transition(self, workspace):
         """A platform with no row already reads as enabled, so writing the first
@@ -154,14 +154,14 @@ class TestPlatformEnableQueuesBackfill:
         """
         from django.test import TestCase
 
-        _account(workspace, platform="threads")
-        AnalyticsPlatformConfig.objects.filter(platform="threads").delete()
+        _account(workspace, platform="reddit")
+        AnalyticsPlatformConfig.objects.filter(platform="reddit").delete()
 
         with (
             patch("apps.analytics.tasks.backfill_account_analytics") as backfill,
             TestCase.captureOnCommitCallbacks(execute=True),
         ):
-            AnalyticsPlatformConfig.objects.create(platform="threads", is_enabled=True)
+            AnalyticsPlatformConfig.objects.create(platform="reddit", is_enabled=True)
 
         backfill.assert_not_called()
 
@@ -176,9 +176,9 @@ class TestPlatformEnableQueuesBackfill:
         from django.test import TestCase
 
         _account(workspace)
-        _set_enabled("instagram_login", is_enabled=False)
+        _set_enabled("instagram", is_enabled=False)
 
-        config = AnalyticsPlatformConfig.objects.get(platform="instagram_login")
+        config = AnalyticsPlatformConfig.objects.get(platform="instagram")
         config.is_enabled = True
         with (
             patch("apps.analytics.tasks.backfill_account_analytics") as backfill,

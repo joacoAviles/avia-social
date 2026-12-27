@@ -363,8 +363,7 @@ register_tool(
             "Create a post and schedule it to publish at a specific UTC timestamp. "
             "The publisher polls every ~15s and will fire the post once the time elapses. "
             "Refused when the post can't publish: accounts with requires_video need a video in "
-            "media_asset_ids, those with requires_media need at least one media item, and "
-            "Pinterest needs a board, which only the composer can set (use create_draft for Pinterest)."
+            "media_asset_ids, those with requires_media need at least one media item."
         ),
         input_schema={
             "type": "object",
@@ -638,8 +637,7 @@ register_tool(
             "'create_draft now, schedule_draft later'. For one-shot create-and-schedule, "
             "use schedule_post instead. Requires both create_posts and publish_directly. "
             "Refused when the post can't publish: accounts with requires_video need a video "
-            "attached, those with requires_media need at least one media item, and a Pinterest "
-            "draft needs a board chosen in the composer."
+            "attached, those with requires_media need at least one media item."
         ),
         input_schema={
             "type": "object",
@@ -1159,7 +1157,7 @@ register_tool(
             "and ``comparison_available``. Missing numeric metrics are omitted and daily gaps remain null. "
             "Disclosure alone does not permit additional derived YouTube analytics. "
             "so an agent can pick a sensible poll delay. Platforms without an analytics surface "
-            "(LinkedIn Personal, Bluesky, Mastodon) return ``analytics_available: false`` with "
+            "(LinkedIn Personal) return ``analytics_available: false`` with "
             "``unavailable_reason``. Requires the view_analytics permission."
         ),
         input_schema={
@@ -1218,7 +1216,7 @@ register_tool(
             "platform reports, plus ``captured_at`` and ``next_sync_eta`` for polling. Drafts "
             "and scheduled posts return an empty ``metric_tiles`` array (not an error), so this "
             "tool is safe to call in a polling loop right after ``schedule_post``. Platforms "
-            "without analytics (LinkedIn Personal, Bluesky, Mastodon) carry "
+            "without analytics (LinkedIn Personal) carry "
             "``analytics_available: false`` per child. Requires the view_analytics permission."
         ),
         input_schema={

@@ -105,10 +105,7 @@ class TestPerPlatformCapabilities:
     def all_platforms_key(self, user, owner_memberships, workspace):
         accounts = [
             _make_account(workspace, "youtube", account_platform_id="yt-1"),
-            _make_account(workspace, "pinterest", account_platform_id="pi-1"),
             _make_account(workspace, "tiktok", account_platform_id="tk-1"),
-            _make_account(workspace, "bluesky", account_platform_id="bs-1"),
-            _make_account(workspace, "google_business", account_platform_id="gb-1"),
             _make_account(workspace, "linkedin_company", account_platform_id="li-co-1"),
             _make_account(workspace, "facebook", account_platform_id="fb-1"),
         ]
@@ -130,15 +127,8 @@ class TestPerPlatformCapabilities:
         assert accs["youtube"]["char_limit"] == 5000
         assert accs["youtube"]["supports_first_comment"] is True
 
-        # Pinterest: needs a title, but no first comment.
-        assert accs["pinterest"]["needs_title"] is True
-        assert accs["pinterest"]["supports_first_comment"] is False
-        assert accs["pinterest"]["char_limit"] == 500
-
-        # TikTok / Bluesky / Google Business: no first comment.
+        # TikTok: no first comment.
         assert accs["tiktok"]["supports_first_comment"] is False
-        assert accs["bluesky"]["supports_first_comment"] is False
-        assert accs["google_business"]["supports_first_comment"] is False
 
         # LinkedIn Company: supports first comment unconditionally.
         assert accs["linkedin_company"]["supports_first_comment"] is True
@@ -184,7 +174,7 @@ class TestPerPlatformCapabilities:
         inner = json.loads(envelope["result"]["content"][0]["text"])
         accs = self._by_platform(inner["accounts"])
         assert accs["youtube"]["needs_title"] is True
-        assert accs["pinterest"]["supports_first_comment"] is False
+        assert accs["tiktok"]["supports_first_comment"] is False
         assert accs["linkedin_company"]["char_limit"] == 3000
 
 

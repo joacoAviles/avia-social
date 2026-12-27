@@ -22,7 +22,6 @@ from apps.social_accounts.webhooks import (
     MAX_AUTOMATIC_RETRIES,
     retry_failed_subscription,
     subscribe_account_webhooks,
-    supports_webhooks,
     unsubscribe_account_webhooks,
     webhook_target,
 )
@@ -239,28 +238,6 @@ def test_a_later_success_clears_the_reconnect_prompt(workspace):
     assert account.webhooks_active is True
     assert account.webhook_error == ""
     assert account.webhook_needs_reconnect is False
-
-
-def test_a_platform_without_webhooks_is_not_an_error(workspace):
-    """Bluesky has no webhooks; that must not look like a failed subscription."""
-    from providers.bluesky import BlueskyProvider
-
-    account = _account(workspace, platform="bluesky")
-
-    with patch("apps.social_accounts.webhooks._get_provider_for_platform", return_value=BlueskyProvider({})):
-        assert subscribe_account_webhooks(account) is False
-
-    account.refresh_from_db()
-    assert account.webhooks_active is None
-    assert account.webhook_error == ""
-
-
-def test_supports_webhooks_distinguishes_real_implementations():
-    from providers.bluesky import BlueskyProvider
-    from providers.facebook import FacebookProvider
-
-    assert supports_webhooks(FacebookProvider({})) is True
-    assert supports_webhooks(BlueskyProvider({})) is False
 
 
 # ------------------------------------------------------------ unsubscribing
@@ -524,33 +501,6 @@ def test_a_provider_that_cannot_be_built_is_recorded(workspace):
     assert account.webhook_needs_reconnect is False
 
 
-def test_a_platform_that_lost_webhook_support_clears_its_stale_warning(workspace):
-    """A False recorded when the provider *did* subscribe must not outlive it.
-
-    Nobody can act on a warning about a platform that no longer has webhooks at
-    all, so the honest state is "not applicable".
-    """
-    from providers.bluesky import BlueskyProvider
-
-    account = _account(
-        workspace,
-        platform="bluesky",
-        webhooks_active=False,
-        webhook_error="left over from when this platform had webhooks",
-        webhook_needs_reconnect=True,
-        webhook_retry_count=3,
-    )
-
-    with patch("apps.social_accounts.webhooks._get_provider_for_platform", return_value=BlueskyProvider({})):
-        assert subscribe_account_webhooks(account) is False
-
-    account.refresh_from_db()
-    assert account.webhooks_active is None
-    assert account.webhook_error == ""
-    assert account.webhook_needs_reconnect is False
-    assert account.webhook_retry_count == 0
-
-
 def test_the_raw_provider_text_is_kept_for_operators(workspace):
     """diagnose_facebook needs the error code the user-facing copy throws away."""
     from providers.exceptions import APIError
@@ -745,22 +695,6 @@ def test_an_unanswerable_platform_flags_nothing_and_clears_a_stale_verdict(works
 
     with patch("apps.social_accounts.webhooks._get_provider_for_platform", return_value=provider):
         assert record_missing_scopes(account) == []
-
-    account.refresh_from_db()
-    assert account.missing_scopes == []
-
-
-def test_reconnecting_pinterest_clears_the_boards_write_flag(workspace):
-    """Migration 0021 flags every Pinterest account; Pinterest can't report
-    its grant, so the post-connect readback is what clears it."""
-    from apps.social_accounts.webhooks import record_missing_scopes
-    from providers.pinterest import PinterestProvider
-
-    account = _account(workspace, platform="pinterest", account_platform_id="pin-1", missing_scopes=["boards:write"])
-    provider = PinterestProvider({"client_id": "id", "client_secret": "secret"})
-
-    with patch("apps.social_accounts.webhooks._get_provider_for_platform", return_value=provider):
-        record_missing_scopes(account)
 
     account.refresh_from_db()
     assert account.missing_scopes == []

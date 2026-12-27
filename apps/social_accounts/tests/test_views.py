@@ -8,7 +8,6 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 from django.core import signing
-from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -256,20 +255,6 @@ class TestConnectPlatformView:
         response = authenticated_client.post(url, {"platform": "twitter"})
         assert response.status_code == 302
 
-    def test_post_bluesky_redirects_to_form(self, authenticated_client, workspace):
-        from apps.credentials.models import PlatformCredential
-
-        PlatformCredential.objects.create(
-            organization=workspace.organization,
-            platform="bluesky",
-            credentials={"handle": "test"},
-            is_configured=True,
-        )
-        url = reverse("social_accounts:connect", kwargs={"workspace_id": workspace.id})
-        response = authenticated_client.post(url, {"platform": "bluesky"})
-        assert response.status_code == 302
-        assert "bluesky" in response.url
-
     def test_pkce_connect_generates_and_forwards_verifier(self, authenticated_client, workspace):
         """A PKCE provider (TikTok) gets a code_verifier stashed in the session
         and forwarded to get_auth_url so it can derive the code_challenge."""
@@ -297,54 +282,6 @@ class TestConnectPlatformView:
         assert verifier  # non-empty
         _, kwargs = mock_provider.get_auth_url.call_args
         assert kwargs["code_verifier"] == verifier
-
-    @override_settings(
-        PLATFORM_CREDENTIALS_FROM_ENV={
-            "facebook": {"app_id": "FB_ID", "app_secret": "FB_SECRET"},
-            "threads": {"app_id": "", "app_secret": ""},
-        }
-    )
-    def test_threads_not_offered_on_meta_credentials_alone(self, authenticated_client, workspace):
-        """Threads authorizes against its own App ID, never the Facebook one.
-
-        With only Meta credentials set, offering a Connect button would dead-end
-        at Meta's error 4476002, so the platform must read as unconfigured.
-        """
-        url = reverse("social_accounts:connect", kwargs={"workspace_id": workspace.id})
-
-        # The grid renders Threads as "Not Configured" while Facebook stays live.
-        grid = authenticated_client.get(url)
-        assert "threads" not in grid.context["configured_platforms"]
-        assert "facebook" in grid.context["configured_platforms"]
-
-        response = authenticated_client.post(url, {"platform": "threads"})
-        assert response.status_code == 302
-        assert response.url == url  # bounced back to the grid, not off to Meta
-
-    @override_settings(PLATFORM_CREDENTIALS_FROM_ENV={"threads": {"app_id": "TH_ID", "app_secret": "TH_SECRET"}})
-    def test_threads_connect_uses_threads_app_id(self, authenticated_client, workspace):
-        url = reverse("social_accounts:connect", kwargs={"workspace_id": workspace.id})
-        response = authenticated_client.post(url, {"platform": "threads"})
-        assert response.status_code == 302
-        assert response.url.startswith("https://www.threads.com/oauth/authorize?")
-        assert "client_id=TH_ID" in response.url
-
-    @override_settings(PLATFORM_CREDENTIALS_FROM_ENV={"threads": {"app_id": "TH_ID", "app_secret": ""}})
-    def test_half_configured_platform_is_not_offered(self, authenticated_client, workspace):
-        """An app id without its secret must not render a Connect button.
-
-        The credential resolver requires both keys, so offering the button would
-        walk the user through the platform's consent screen only to fail at token
-        exchange with a generic "Failed to connect account".
-        """
-        url = reverse("social_accounts:connect", kwargs={"workspace_id": workspace.id})
-
-        grid = authenticated_client.get(url)
-        assert "threads" not in grid.context["configured_platforms"]
-
-        response = authenticated_client.post(url, {"platform": "threads"})
-        assert response.status_code == 302
-        assert response.url == url
 
     def test_non_pkce_connect_omits_verifier(self, authenticated_client, workspace):
         """A non-PKCE provider stores code_verifier=None and is called without it."""
@@ -457,51 +394,6 @@ class TestOAuthCallbackView:
         assert not any("Please try again." in m for m in shown), shown
         # Nothing was connected, so the card must not appear half-made.
         assert not SocialAccount.objects.filter(workspace=workspace, platform="youtube").exists()
-
-    def test_threads_callback_persists_a_refresh_credential(self, authenticated_client, workspace, user):
-        """A Threads connect must leave the account refreshable.
-
-        Threads returns no separate refresh token, so the provider hands back the
-        long-lived access token as one. Runs the real provider with only the HTTP
-        layer stubbed: if any link in that chain drops it, the account stores an
-        empty oauth_refresh_token, every refresh gate skips it, and the 60-day
-        token lapses silently — the original bug.
-        """
-        from providers.threads import ThreadsProvider
-
-        nonce = "nonce-threads"
-        state = _sign_state(workspace.id, "threads", user.id, nonce)
-        session = authenticated_client.session
-        session[OAUTH_SESSION_KEY] = {"nonce": nonce}
-        session.save()
-
-        responses = {
-            "oauth/access_token": {"access_token": "short-lived", "user_id": "th-1"},
-            "/access_token": {"access_token": "long-lived", "expires_in": 5184000},
-            "/me": {"id": "th-1", "username": "tester", "name": "Tester"},
-        }
-
-        def _stub(method, url, **kwargs):
-            for fragment, body in responses.items():
-                if url.endswith(fragment):
-                    return MagicMock(json=MagicMock(return_value=body))
-            raise AssertionError(f"unexpected Threads request: {url}")
-
-        url = reverse("social_accounts:oauth_callback", kwargs={"platform": "threads"})
-        with (
-            patch.object(ThreadsProvider, "_request", side_effect=_stub),
-            patch(
-                "apps.social_accounts.views._get_provider_for_platform",
-                return_value=ThreadsProvider({"app_id": "i", "app_secret": "s"}),
-            ),
-        ):
-            response = authenticated_client.get(url, {"code": "abc123", "state": state})
-
-        assert response.status_code == 302
-        account = SocialAccount.objects.get(workspace=workspace, platform="threads", account_platform_id="th-1")
-        assert account.oauth_access_token == "long-lived"
-        assert account.oauth_refresh_token == "long-lived"
-        assert account.token_expires_at is not None
 
     def test_instagram_redirects_to_account_selection(self, authenticated_client, workspace, user):
         started = timezone.now()
@@ -1082,48 +974,6 @@ class TestDisconnectView:
         mock.return_value.revoke_token.assert_called_once_with("refresh-token")
         assert not SocialAccount.objects.filter(pk=account.pk).exists()
 
-    def test_mastodon_revokes_on_the_accounts_own_instance(self, authenticated_client, workspace):
-        """A Mastodon grant lives on the account's instance, under that
-        instance's app registration; the org's credentials carry neither."""
-        from apps.social_accounts.models import MastodonAppRegistration
-
-        MastodonAppRegistration.objects.create(
-            instance_url="https://mastodon.example",
-            client_id="masto-client-id",
-            client_secret="masto-client-secret",
-        )
-        account = SocialAccount.objects.create(
-            workspace=workspace,
-            platform="mastodon",
-            account_platform_id="42",
-            account_name="Test Masto",
-            instance_url="https://mastodon.example",
-            oauth_access_token="masto-token",
-        )
-        url = reverse(
-            "social_accounts:disconnect",
-            kwargs={"workspace_id": workspace.id, "account_id": account.id},
-        )
-        # is_safe_url is patched to keep the resolver's SSRF check off the network.
-        with (
-            patch("apps.common.validators.is_safe_url", return_value=True),
-            patch("apps.social_accounts.views.unsubscribe_account_webhooks"),
-            patch("providers.mastodon.MastodonProvider._request") as request,
-        ):
-            response = authenticated_client.post(url)
-
-        assert response.status_code == 302
-        request.assert_called_once_with(
-            "POST",
-            "https://mastodon.example/oauth/revoke",
-            data={
-                "client_id": "masto-client-id",
-                "client_secret": "masto-client-secret",
-                "token": "masto-token",
-            },
-        )
-        assert not SocialAccount.objects.filter(pk=account.pk).exists()
-
     def test_disconnect_requires_post(self, authenticated_client, workspace):
         account = SocialAccount.objects.create(
             workspace=workspace,
@@ -1172,42 +1022,3 @@ class TestDisconnectConfirmation:
         assert "Facebook &rsaquo; Settings &rsaquo; Apps and Websites" in text
         assert "deleted from AVIA Social" in text
         assert "revokes AVIA Social's access" not in text
-
-    def test_a_platform_without_revocation_does_not_claim_it(self, authenticated_client, workspace):
-        text = self._card_text(authenticated_client, workspace, "pinterest")
-
-        assert "remove AVIA Social in your Pinterest settings" in text
-        assert "deleted from AVIA Social" in text
-        assert "revokes AVIA Social's access" not in text
-
-
-@pytest.mark.django_db
-class TestBlueskyConnectView:
-    def test_get_shows_form(self, authenticated_client, workspace):
-        url = reverse(
-            "social_accounts:connect_bluesky",
-            kwargs={"workspace_id": workspace.id},
-        )
-        response = authenticated_client.get(url)
-        assert response.status_code == 200
-        assert b"Connect Bluesky" in response.content
-
-    def test_post_requires_handle_and_password(self, authenticated_client, workspace):
-        url = reverse(
-            "social_accounts:connect_bluesky",
-            kwargs={"workspace_id": workspace.id},
-        )
-        response = authenticated_client.post(url, {"handle": "", "app_password": ""})
-        assert response.status_code == 200
-
-
-@pytest.mark.django_db
-class TestMastodonConnectView:
-    def test_get_shows_form(self, authenticated_client, workspace):
-        url = reverse(
-            "social_accounts:connect_mastodon",
-            kwargs={"workspace_id": workspace.id},
-        )
-        response = authenticated_client.get(url)
-        assert response.status_code == 200
-        assert b"Connect Mastodon" in response.content

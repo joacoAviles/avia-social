@@ -173,9 +173,6 @@ def create_post(
             raise ValueError(f"Media asset(s) not found in workspace {workspace.id}: {missing}")
 
     if status == "scheduled":
-        # A new post has no platform_extra, so a Pinterest pin has no board
-        # yet and is refused here: it can be created as a draft, given a
-        # board in the composer, and scheduled from there.
         reason = publish_blocker(
             social_account,
             media_types=usable_media_types(asset_map.values()),
@@ -429,7 +426,7 @@ def media_types_by_post(post_ids) -> dict:
 def media_blocker(social_account, *, media_types) -> str:
     """Why ``social_account`` can't publish a post with these media, or "".
 
-    TikTok and YouTube publish only video; Instagram and Pinterest need an
+    TikTok and YouTube publish only video; Instagram needs an
     image or a video. Their providers refuse anything else before calling out.
     """
     from apps.media_library.models import MediaAsset
@@ -450,14 +447,11 @@ def publish_blocker(social_account, *, media_types, platform_extra: dict | None 
     platform, and every path that schedules a post checks it first so the user
     hears about it then rather than after the post's other platforms have gone
     out. Only failures that are certain before the platform is ever called: the
-    media a platform can't do without (``media_blocker``), and a pin with no
-    board, which our own Pinterest provider refuses.
+    media a platform can't do without (``media_blocker``).
     """
     reason = media_blocker(social_account, media_types=media_types)
     if reason:
         return reason
-    if social_account.platform == "pinterest" and not (platform_extra or {}).get("board_id"):
-        return "Pinterest needs a board for every pin. Choose one for this post in the composer before scheduling it."
     return ""
 
 

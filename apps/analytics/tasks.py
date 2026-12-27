@@ -116,24 +116,15 @@ def _analytics_failure_backoff(failure_count: int) -> timedelta:
 
 # Per-platform backfill window (days) on initial connect.
 BACKFILL_DAYS_PER_PLATFORM: dict[str, int] = {
-    "instagram_unified": 0,
     "facebook": 90,
     "instagram": 90,
-    "instagram_login": 90,
     "linkedin_company": 90,
     "youtube": 90,
-    "pinterest": 90,
-    "threads": 90,
-    "google_business": 90,
     "tiktok": 60,
-    # Bluesky / Mastodon / LinkedIn-Personal / DEV.to have no analytics surface
-    # — skip. LinkedIn only exposes share statistics for Organization URNs, not
+    # LinkedIn-Personal has no analytics surface — skip. LinkedIn only exposes share statistics for Organization URNs, not
     # personal Person URNs, regardless of granted scopes. Each of these must
     # also appear in ``NO_ANALYTICS_PLATFORMS``.
-    "bluesky": 0,
-    "mastodon": 0,
     "linkedin_personal": 0,
-    "devto": 0,
 }
 DEFAULT_BACKFILL_DAYS = 90
 
@@ -148,29 +139,11 @@ DEFAULT_BACKFILL_DAYS = 90
 # native fields into different ``PostMetrics`` slots — these overrides realign
 # them with the keys the UI queries from ``PLATFORM_METRICS``.
 _POST_FIELD_OVERRIDES: dict[str, dict[str, str]] = {
-    "threads": {
-        # providers/threads.py:419-423 stuffs views/replies/reposts into the
-        # impressions/comments/shares dataclass fields.
-        "impressions": "views",
-        "comments": "replies",
-        "shares": "reposts",
-    },
     "linkedin_company": {
         # providers/linkedin.py:580-585 returns likeCount/shareCount; catalog
         # for linkedin_company uses 'reactions' and 'reposts'.
         "likes": "reactions",
         "shares": "reposts",
-    },
-    "mastodon": {
-        # providers/mastodon.py:313-316: favourites→likes (ok), reblogs→shares,
-        # replies→comments. Catalog wants reposts/replies.
-        "shares": "reposts",
-        "comments": "replies",
-    },
-    "bluesky": {
-        # AT Protocol counts: align with the bluesky catalog.
-        "shares": "reposts",
-        "comments": "replies",
     },
 }
 
@@ -178,13 +151,7 @@ _POST_FIELD_OVERRIDES: dict[str, dict[str, str]] = {
 # Generic ``extra`` keys recognized by the default code path are listed in
 # ``_GENERIC_POST_EXTRA_KEYS`` below; per-platform overrides handle the
 # vocabulary that providers actually use.
-_POST_EXTRA_OVERRIDES: dict[str, dict[str, str]] = {
-    "pinterest": {
-        # providers/pinterest.py:328 stores Pinterest's OUTBOUND_CLICK under
-        # ``outbound_clicks`` in extra; the catalog metric key is ``outbound``.
-        "outbound_clicks": "outbound",
-    },
-}
+_POST_EXTRA_OVERRIDES: dict[str, dict[str, str]] = {}
 
 _GENERIC_POST_EXTRA_KEYS = (
     "reactions",
@@ -200,7 +167,7 @@ def _post_metrics_to_dict(metrics, platform: str) -> dict[str, float]:
     """Flatten ``providers.types.PostMetrics`` into ``{metric_key: value}``.
 
     Uses per-platform overrides so each provider's idiosyncratic field choices
-    (Threads stuffing views into ``impressions``, LinkedIn returning likeCount
+    (LinkedIn returning likeCount
     where the catalog uses ``reactions``, …) land under the keys the UI queries.
 
     Unset (zero) fields are omitted so we don't pin zeros into snapshots for
@@ -247,7 +214,7 @@ def _post_metrics_to_dict(metrics, platform: str) -> dict[str, float]:
         if v is not None:
             with contextlib.suppress(TypeError, ValueError):
                 out[key] = float(v)
-    # Per-platform extras (e.g. Pinterest ``outbound_clicks`` → ``outbound``).
+    # Per-platform extras.
     for src_key, dest_key in extra_overrides.items():
         v = extra.get(src_key)
         if v is not None:
@@ -327,16 +294,7 @@ def _resolve_provider(account):
     """Build the provider for ``account`` with the same credentials the publish
     engine and the health check use.
 
-    This used to be a hand-copy of ``_resolve_publish_credentials`` and had
-    drifted: no ``instagram_login`` branch (so Instagram Direct providers were
-    built with no ``ig_user_id`` / ``account_handle``) and no Bluesky
-    ``pds_url``. Calling the shared resolver is the only way that stays fixed.
-
-    Adopting it deliberately changes two Mastodon behaviours to match
-    publishing: ``MastodonAppRegistration``'s client_id/secret now apply only
-    when the org's own credentials don't already carry one, and an
-    ``instance_url`` that fails the SSRF check is dropped rather than passed
-    through (analytics for such an account fails instead of dialling it).
+    Calling the shared resolver keeps analytics and publishing from drifting.
     """
     from apps.publisher.engine import _resolve_publish_credentials
     from providers import get_provider
@@ -588,7 +546,7 @@ _POST_NON_CADENCE_METRICS_BY_PLATFORM: dict[str, frozenset[str]] = {
     "youtube": frozenset({"watch_time", "avg_view_pct", "shares"}),
 }
 
-_FOLLOWER_TOTAL_REFRESH_PLATFORMS: frozenset[str] = frozenset({"facebook", "instagram", "instagram_login"})
+_FOLLOWER_TOTAL_REFRESH_PLATFORMS: frozenset[str] = frozenset({"facebook", "instagram"})
 
 
 def _needs_empty_follower_count_refresh(account) -> bool:
@@ -908,7 +866,7 @@ def _has_unusable_platform_post_id(post, platform: str) -> bool:
     A publish that half-failed can leave our own row id in the field; calling
     Meta with it is guaranteed to fail, so skip without spending the request.
     """
-    if platform in {"facebook", "instagram", "instagram_login"} and _looks_like_uuid(post.platform_post_id):
+    if platform in {"facebook", "instagram"} and _looks_like_uuid(post.platform_post_id):
         logger.warning(
             "Skipping %s analytics for PlatformPost %s because platform_post_id looks like an internal UUID.",
             platform,
@@ -1599,7 +1557,7 @@ def sync_all_account_analytics() -> None:
     from . import services
 
     # Filter on the same predicate the page and the agent API use, not just the
-    # admin toggle. A platform with no analytics API at all (DEV.to, Bluesky,
+    # admin toggle. A platform with no analytics API at all (LinkedIn Personal,
     # ...) is "enabled" as far as AnalyticsPlatformConfig is concerned, and the
     # ``cap_days == 0`` guard only skips the per-post loop — so without this
     # those accounts reached _sync_account_metrics every single hour, built a

@@ -38,11 +38,6 @@ def test_derive_false_for_partial_or_empty():
     assert derive_is_configured("youtube", {"client_id": None, "client_secret": None}) is False
 
 
-def test_derive_false_for_credential_less_platforms():
-    assert derive_is_configured("bluesky", {"anything": "x"}) is False
-    assert derive_is_configured("mastodon", {"client_id": "x", "client_secret": "y"}) is False
-
-
 # ---------------------------------------------------------------------------
 # PlatformCredential.save() derives is_configured
 # ---------------------------------------------------------------------------
@@ -137,17 +132,6 @@ def test_resolve_app_secrets_unions_env_and_db(organization):
 
 @pytest.mark.django_db
 @override_settings(PLATFORM_CREDENTIALS_FROM_ENV={})
-def test_resolve_app_secrets_db_only(organization):
-    PlatformCredential.objects.create(
-        organization=organization,
-        platform="instagram_login",
-        credentials={"app_id": "x", "app_secret": "ONLY_DB"},
-    )
-    assert resolve_app_secrets("instagram_login") == ["ONLY_DB"]
-
-
-@pytest.mark.django_db
-@override_settings(PLATFORM_CREDENTIALS_FROM_ENV={})
 def test_resolve_app_secrets_dedupes_and_spans_platforms(organization):
     PlatformCredential.objects.create(
         organization=organization,
@@ -209,13 +193,6 @@ def test_admin_form_rejects_non_object_json(organization):
     )
     assert not form.is_valid()
     assert "credentials" in form.errors
-
-
-def test_admin_form_excludes_credential_less_platforms():
-    choice_values = [value for value, _label in PlatformCredentialAdminForm().fields["platform"].choices]
-    assert "youtube" in choice_values
-    assert "bluesky" not in choice_values
-    assert "mastodon" not in choice_values
 
 
 # ---------------------------------------------------------------------------
@@ -322,45 +299,6 @@ def test_instagram_dm_scope_flag_is_deployment_controlled(organization, settings
         assert resolve_platform_credentials("facebook", organization.id) == stored
     else:
         assert PlatformCredential.objects.get(organization=organization, platform="instagram").credentials == stored
-
-
-@pytest.mark.django_db
-@override_settings(
-    PLATFORM_CREDENTIALS_FROM_ENV={
-        "facebook": {"app_id": "FB_ID", "app_secret": "FB_SECRET"},
-        "threads": {"app_id": "", "app_secret": ""},
-    }
-)
-def test_threads_env_is_independent_of_facebook(organization):
-    """Threads must never inherit the Facebook app credentials.
-
-    Threads authorizes against its own App ID; the Facebook one fails with error
-    4476002. With no PLATFORM_THREADS_* set the env entry stays empty, so the
-    admin-entered row resolves instead of being shadowed by Meta's credentials.
-    """
-    PlatformCredential.objects.create(
-        organization=organization,
-        platform="threads",
-        credentials={"client_id": "TH_ID", "client_secret": "TH_SECRET"},
-    )
-    result = resolve_platform_credentials("threads", organization.id)
-    assert result == {"client_id": "TH_ID", "client_secret": "TH_SECRET"}
-
-
-def test_threads_settings_are_not_wired_to_the_meta_pair():
-    """Pin the wiring itself: threads must not alias the Facebook pair again.
-
-    Facebook and Instagram deliberately share one dict; Threads used to as well,
-    which is what produced error 4476002 on connect. Asserted against the active
-    settings rather than ``config.settings.base``, so a re-alias in any settings
-    module — not just the base one — is caught.
-    """
-    from django.conf import settings
-
-    env_creds = settings.PLATFORM_CREDENTIALS_FROM_ENV
-    assert env_creds["threads"] is not env_creds["facebook"]
-    assert env_creds["instagram"] is env_creds["facebook"]  # these two do share
-    assert set(env_creds["threads"]) == {"app_id", "app_secret"}
 
 
 # ---------------------------------------------------------------------------

@@ -59,7 +59,7 @@ Context: previews (list of dicts with account, title, caption, first_comment, ch
             </div>
         </div>
 
-        {% elif p.account.platform == "instagram" or p.account.platform == "instagram_login" %}
+        {% elif p.account.platform == "instagram" %}
         {# ─── Instagram ─── square media, account header, action icons #}
         <div class="bg-white">
             <div class="flex items-center gap-2.5 px-3 py-2.5">
@@ -360,155 +360,8 @@ Context: previews (list of dicts with account, title, caption, first_comment, ch
         </div>
         </div>
 
-        {% elif p.account.platform == "threads" %}
-        {# ─── Threads ─── minimal text-first layout #}
-        <div class="bg-white p-3">
-            <div class="flex gap-3">
-                {% if p.account.avatar_url %}
-                <img src="{{ p.account.avatar_url }}" class="w-9 h-9 rounded-full object-cover flex-shrink-0">
-                {% else %}
-                <div class="w-9 h-9 rounded-full bg-black flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0">{{ p.account.account_name|default:p.account.account_handle|make_list|first|upper }}</div>
-                {% endif %}
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5 mb-0.5">
-                        <span class="text-[13px] font-semibold text-stone-900">{{ p.account.account_name|default:p.account.account_handle }}</span>
-                        <span class="text-[11px] text-stone-400">just now</span>
-                    </div>
-                    {% if p.caption %}
-                    <div class="text-[13px] text-stone-800 leading-relaxed whitespace-pre-wrap break-words mb-2">{{ p.truncated_caption|truncatechars:200 }}</div>
-                    {% else %}
-                    <div class="text-[13px] text-stone-300 italic mb-2">Start a thread…</div>
-                    {% endif %}
-                    {% if media_items %}
-                    {% if media_items|length > 1 %}
-                    {# ─── Carousel ─── #}
-                    <div class="relative rounded-lg overflow-hidden mb-2" style="aspect-ratio: 4/3;" x-data="{ slide: 0, count: {{ media_items|length }} }">
-                        {% for m in media_items %}
-                        <div x-show="slide === {{ forloop.counter0 }}" class="absolute inset-0">
-                            {% if m.is_video %}
-                            <div class="relative bg-stone-900 w-full h-full"><video src="{{ m.url }}#t=0.5" class="w-full h-full object-cover" muted preload="metadata"></video></div>
-                            {% else %}
-                            <img src="{{ m.url }}" class="w-full h-full object-cover" alt="">
-                            {% endif %}
-                        </div>
-                        {% endfor %}
-                        <!-- Left arrow -->
-                        <button type="button" x-show="slide > 0" @click.stop="slide = Math.max(0, slide - 1)" class="absolute left-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/90 shadow flex items-center justify-center hover:bg-white transition-colors z-10">
-                            <svg class="w-3 h-3 text-stone-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>
-                        </button>
-                        <!-- Right arrow -->
-                        <button type="button" x-show="slide < count - 1" @click.stop="slide = Math.min(count - 1, slide + 1)" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/90 shadow flex items-center justify-center hover:bg-white transition-colors z-10">
-                            <svg class="w-3 h-3 text-stone-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
-                        </button>
-                        <!-- Dot indicators -->
-                        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
-                            {% for m in media_items %}
-                            <button type="button" @click.stop="slide = {{ forloop.counter0 }}" class="w-1.5 h-1.5 rounded-full transition-colors" :class="slide === {{ forloop.counter0 }} ? 'bg-stone-800' : 'bg-white/60'"></button>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% else %}
-                    {# ─── Single media ─── #}
-                    {% with m=media_items.0 %}
-                    <div class="rounded-lg overflow-hidden mb-2">
-                        {% if m.is_video %}
-                        <div class="relative bg-stone-900" style="aspect-ratio: 16/9;"><video src="{{ m.url }}#t=0.5" class="w-full h-full object-cover" muted preload="metadata"></video></div>
-                        {% else %}
-                        <img src="{{ m.url }}" class="w-full rounded-lg object-cover" alt="" style="max-height: 180px;">
-                        {% endif %}
-                    </div>
-                    {% endwith %}
-                    {% endif %}
-                    {% endif %}
-                    <div class="flex items-center gap-4 text-stone-400">
-                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/></svg>
-                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 01-.923 1.785A5.969 5.969 0 006 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337z"/></svg>
-                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3"/></svg>
-                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"/></svg>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {% elif p.account.platform == "bluesky" %}
-        {# ─── Bluesky ─── tweet-like minimal card #}
-        <div class="bg-white p-3">
-            <div class="flex gap-2.5">
-                {% if p.account.avatar_url %}
-                <img src="{{ p.account.avatar_url }}" class="w-10 h-10 rounded-full object-cover flex-shrink-0">
-                {% else %}
-                <div class="w-10 h-10 rounded-full bg-[#0085FF] flex items-center justify-center text-xs font-bold text-white flex-shrink-0">{{ p.account.account_name|default:p.account.account_handle|make_list|first|upper }}</div>
-                {% endif %}
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5 mb-0.5">
-                        <span class="text-[13px] font-semibold text-stone-900">{{ p.account.account_name|default:p.account.account_handle }}</span>
-                        <span class="text-[12px] text-stone-400">{{ p.account.account_handle|default:"@handle" }}</span>
-                        <span class="text-[11px] text-stone-400 ml-auto">now</span>
-                    </div>
-                    {% if p.caption %}
-                    <div class="text-[13px] text-stone-800 leading-relaxed whitespace-pre-wrap break-words mb-2">{{ p.truncated_caption|truncatechars:200 }}</div>
-                    {% else %}
-                    <div class="text-[13px] text-stone-300 italic mb-2">What's up?</div>
-                    {% endif %}
-                    {% if media_items %}
-                    {% with m=media_items.0 %}
-                    <div class="rounded-xl overflow-hidden border border-stone-200 mb-2">
-                        {% if m.is_video %}
-                        <div class="relative bg-stone-900" style="aspect-ratio: 16/9;"><video src="{{ m.url }}#t=0.5" class="w-full h-full object-cover" muted preload="metadata"></video></div>
-                        {% else %}
-                        <img src="{{ m.url }}" class="w-full object-cover" alt="" style="max-height: 180px;">
-                        {% endif %}
-                    </div>
-                    {% endwith %}
-                    {% endif %}
-                    <div class="flex items-center justify-between text-stone-400 pr-4">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 01-.923 1.785A5.969 5.969 0 006 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337z"/></svg>
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3"/></svg>
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/></svg>
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z"/></svg>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {% elif p.account.platform == "pinterest" %}
-        {# ─── Pinterest ─── pin card with rounded corners #}
-        <div class="bg-white">
-            {% if media_items %}
-            {% with m=media_items.0 %}
-            <div class="rounded-t-xl overflow-hidden bg-stone-100">
-                {% if m.is_video %}
-                <div class="relative" style="aspect-ratio: 2/3; max-height: 260px;"><video src="{{ m.url }}#t=0.5" class="w-full h-full object-cover" muted preload="metadata"></video></div>
-                {% else %}
-                <img src="{{ m.url }}" class="w-full object-cover" alt="" style="aspect-ratio: 2/3; max-height: 260px;">
-                {% endif %}
-            </div>
-            {% endwith %}
-            {% else %}
-            <div class="bg-stone-50 flex items-center justify-center rounded-t-xl w-full" style="aspect-ratio: 2/3; max-height: 200px;">
-                <svg class="w-10 h-10 text-[#E60023]/30" fill="currentColor" viewBox="0 0 24 24"><path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.174.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z"/></svg>
-            </div>
-            {% endif %}
-            <div class="p-3">
-                {% if p.title %}
-                <div class="text-[13px] font-semibold text-stone-900 leading-snug mb-1 line-clamp-2">{{ p.title|truncatechars:100 }}</div>
-                {% endif %}
-                {% if p.caption %}
-                <div class="text-[11px] text-stone-500 leading-relaxed mb-2 line-clamp-2 whitespace-pre-wrap break-words">{{ p.truncated_caption|truncatechars:150 }}</div>
-                {% endif %}
-                <div class="flex items-center gap-2">
-                    {% if p.account.avatar_url %}
-                    <img src="{{ p.account.avatar_url }}" class="w-6 h-6 rounded-full object-cover">
-                    {% else %}
-                    <div class="w-6 h-6 rounded-full bg-[#E60023] flex items-center justify-center text-[9px] font-bold text-white">{{ p.account.account_name|default:p.account.account_handle|make_list|first|upper }}</div>
-                    {% endif %}
-                    <span class="text-[11px] font-medium text-stone-600">{{ p.account.account_name|default:p.account.account_handle }}</span>
-                </div>
-            </div>
-        </div>
-
         {% else %}
-        {# ─── Generic fallback (mastodon, google_business, etc.) #}
+        {# ─── Generic fallback #}
         <div class="bg-white p-4">
             <div class="flex items-center gap-2.5 mb-3">
                 {% if p.account.avatar_url %}

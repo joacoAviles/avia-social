@@ -8,12 +8,8 @@ from .models import REQUIRED_CREDENTIAL_KEYS, PlatformCredential, derive_is_conf
 _KEY_HINTS = {
     "facebook": "client_id, client_secret (app_id / app_secret also accepted), config_id (optional), human_agent_enabled (optional; true only after Meta approval)",
     "instagram": "client_id, client_secret (app_id / app_secret also accepted), config_id (optional), human_agent_enabled (optional; true only after Meta approval)",
-    "instagram_login": "client_id, client_secret (app_id / app_secret also accepted), human_agent_enabled (optional; true only after Meta approval)",
-    "threads": "client_id, client_secret (app_id / app_secret also accepted)",
-    "pinterest": "client_id, client_secret (app_id / app_secret also accepted)",
     "tiktok": "client_key, client_secret  (note: client_key, NOT client_id)",
     "youtube": "client_id, client_secret",
-    "google_business": "client_id, client_secret (optional: account_id, location_id)",
     "linkedin_personal": "client_id, client_secret (optional: _oauth_mode = oidc | community_management)",
     "linkedin_company": "client_id, client_secret",
 }
@@ -41,8 +37,7 @@ class PlatformCredentialAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Only offer platforms that take app-level credentials (exclude session /
-        # per-instance auth platforms like bluesky and mastodon).
+        # Only offer platforms that take app-level credentials.
         self.fields["platform"].choices = [
             choice
             for choice in self.fields["platform"].choices

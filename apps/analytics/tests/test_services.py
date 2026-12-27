@@ -298,18 +298,6 @@ def test_engagement_formula_is_none_when_there_is_nothing_to_divide_by():
     assert card["rate"].value == 0.0
 
 
-def test_engagement_formula_with_a_single_part_has_no_parentheses():
-    from apps.analytics.services import engagement_card
-
-    card = engagement_card(
-        SocialAccount(platform="google_business"),
-        1,
-        bundle=_bundle({"impressions": [100.0], "clicks": [5.0]}),
-    )
-
-    assert card["formula"] == "Link clicks ÷ Impressions"
-
-
 def test_engagement_rate_built_from_estimated_parts_is_marked_estimated():
     from apps.analytics.services import engagement_card
 
@@ -324,11 +312,11 @@ def test_engagement_rate_built_from_estimated_parts_is_marked_estimated():
 def test_calculated_note_with_only_the_change_chips():
     from apps.analytics.services import calculated_metrics_note
 
-    note = calculated_metrics_note(SocialAccount(platform="bluesky"), cards=[], engagement=None)
+    note = calculated_metrics_note(SocialAccount(platform="reddit"), cards=[], engagement=None)
 
     assert note == (
-        "Underlying data comes from Bluesky. The % changes vs. the previous period are calculated by "
-        "BrightBean, not reported by Bluesky."
+        "Underlying data comes from Reddit. The % changes vs. the previous period are calculated by "
+        "BrightBean, not reported by Reddit."
     )
 
 
@@ -339,7 +327,7 @@ def test_calculated_note_names_estimates_and_follower_growth():
     estimated = DerivedMetric(value=1.0, delta=0.0, series=[], kind="count", estimated=True)
 
     note = calculated_metrics_note(
-        SocialAccount(platform="instagram_login"),
+        SocialAccount(platform="instagram"),
         cards=[{"derived": estimated}],
         engagement=None,
         growth=estimated,

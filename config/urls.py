@@ -127,7 +127,7 @@ if settings.INTELLIGENCE_ENABLED:
 # Gated on SERVE_MEDIA, not DEBUG: under config.settings.production with
 # STORAGE_BACKEND=local the uploads on disk have no other route, so every
 # {{ asset.file.url }} 404s *and* the absolute URLs apps/publisher/engine.py
-# hands to Instagram, Threads, Facebook, Pinterest and Google Business (which
+# hands to Instagram and Facebook (which
 # fetch media server-side, with no byte-upload fallback) are unfetchable.
 #
 # django.conf.urls.static.static() can't express this — it returns [] whenever

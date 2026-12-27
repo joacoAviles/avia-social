@@ -402,52 +402,6 @@ class FacebookVideoSettingsTests(AccountScopeTestsBase):
         self.assertNotIn("post_type", self.facebook_pp.platform_extra)
 
 
-class PinterestBoardSelectionTests(AccountScopeTestsBase):
-    def setUp(self):
-        super().setUp()
-        self.pinterest = SocialAccount.objects.create(
-            workspace=self.workspace,
-            platform="pinterest",
-            account_platform_id="pin-1",
-            account_name="Pinterest",
-            connection_status=SocialAccount.ConnectionStatus.CONNECTED,
-        )
-        self.pin_pp = PlatformPost.objects.create(
-            post=self.post,
-            social_account=self.pinterest,
-            status=PlatformPost.Status.DRAFT,
-        )
-
-    def _pinterest_payload(self, **fields):
-        acc = str(self.pinterest.id)
-        payload = self._payload(selected_accounts=acc, account_scope=acc)
-        payload.update({f"pin_{key}_{acc}": value for key, value in fields.items()})
-        return payload
-
-    def test_selected_pinterest_account_requires_board(self):
-        response = self.client.post(self.save_url, data=self._pinterest_payload())
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("pinterest_board", response.json()["errors"])
-
-    def test_selected_pinterest_account_saves_board(self):
-        response = self.client.post(self.save_url, data=self._pinterest_payload(board_id="board-123"))
-
-        self.assertIn(response.status_code, (200, 204, 302))
-        self.pin_pp.refresh_from_db()
-        self.assertEqual(self.pin_pp.platform_extra["board_id"], "board-123")
-
-    def test_missing_board_field_preserves_existing_board(self):
-        self.pin_pp.platform_extra = {"board_id": "board-123"}
-        self.pin_pp.save(update_fields=["platform_extra"])
-
-        response = self.client.post(self.save_url, data=self._pinterest_payload())
-
-        self.assertIn(response.status_code, (200, 204, 302))
-        self.pin_pp.refresh_from_db()
-        self.assertEqual(self.pin_pp.platform_extra["board_id"], "board-123")
-
-
 class VideoOnlyPlatformTests(AccountScopeTestsBase):
     """TikTok and YouTube publish nothing but video, so scheduling a post
     without one only sets up a failure after its other platforms went out."""
@@ -657,67 +611,6 @@ class CsvImportPublishabilityTests(AccountScopeTestsBase):
 
         self.assertEqual(self._row(self.tiktok).status, PlatformPost.Status.DRAFT)
         self.assertNotContains(response, "kept as draft")
-
-
-class RequiredMediaTests(PinterestBoardSelectionTests):
-    """Pinterest and Instagram need an image or a video; their providers
-    refuse a post with nothing attached before calling out."""
-
-    def test_scheduling_a_pin_with_a_board_but_no_media_is_refused(self):
-        response = self.client.post(
-            self.save_url, data=self._pinterest_payload(board_id="board-1") | {"action": "publish_now"}
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            response.json()["errors"]["media"],
-            "Pinterest needs an image or a video. Add an image or a video to this post, or deselect that account.",
-        )
-
-    def test_a_pin_with_an_image_can_be_scheduled(self):
-        self._attach(MediaAsset.MediaType.IMAGE, "photo.jpg", post=self.post)
-
-        response = self.client.post(
-            self.save_url, data=self._pinterest_payload(board_id="board-1") | {"action": "publish_now"}
-        )
-
-        self.assertIn(response.status_code, (200, 204, 302))
-
-    def test_tiktok_and_pinterest_together_ask_for_a_video(self):
-        both = f"{self.tiktok.id},{self.pinterest.id}"
-        payload = self._pinterest_payload(board_id="board-1") | {
-            "action": "publish_now",
-            "selected_accounts": both,
-        }
-        payload.pop("account_scope")
-
-        response = self.client.post(self.save_url, data=payload)
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            response.json()["errors"]["media"],
-            "TikTok can only publish videos. Pinterest needs an image or a video. "
-            "Add a video to this post, or deselect those accounts.",
-        )
-
-    def test_removing_the_last_image_of_a_scheduled_pin_is_refused(self):
-        image = self._attach(MediaAsset.MediaType.IMAGE, "photo.jpg", post=self.post)
-        self.pin_pp.status = PlatformPost.Status.SCHEDULED
-        self.pin_pp.platform_extra = {"board_id": "board-1"}
-        self.pin_pp.save(update_fields=["status", "platform_extra"])
-        url = reverse(
-            "composer:remove_media",
-            kwargs={
-                "workspace_id": self.workspace.id,
-                "post_id": self.post.id,
-                "media_id": PostMedia.objects.get(media_asset=image).id,
-            },
-        )
-
-        response = self.client.post(url)
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("scheduled to Pinterest, which needs an image or a video", response.content.decode())
 
 
 class TikTokComposerDefaultsTests(AccountScopeTestsBase):

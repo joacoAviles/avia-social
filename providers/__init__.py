@@ -9,20 +9,12 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING
 
-from .bluesky import BlueskyProvider
-from .devto import DevtoProvider
 from .facebook import FacebookProvider
-from .google_business import GoogleBusinessProvider
 from .instagram import InstagramProvider
-from .instagram_login import InstagramLoginProvider
-from .instagram_unified import InstagramUnifiedProvider
 from .linkedin import LINKEDIN_RESERVED_CHARS
 from .linkedin_company import LinkedInCompanyProvider
 from .linkedin_personal import LinkedInPersonalProvider
-from .mastodon import MastodonProvider
-from .pinterest import PinterestProvider
 from .reddit import RedditProvider
-from .threads import ThreadsProvider
 from .tiktok import TikTokProvider
 from .types import PostType
 from .x import XProvider
@@ -36,18 +28,10 @@ PROVIDER_REGISTRY: dict[str, type[SocialProvider]] = {
     "reddit": RedditProvider,
     "facebook": FacebookProvider,
     "instagram": InstagramProvider,
-    "instagram_login": InstagramLoginProvider,
-    "instagram_unified": InstagramUnifiedProvider,
     "linkedin_personal": LinkedInPersonalProvider,
     "linkedin_company": LinkedInCompanyProvider,
     "tiktok": TikTokProvider,
     "youtube": YouTubeProvider,
-    "pinterest": PinterestProvider,
-    "threads": ThreadsProvider,
-    "bluesky": BlueskyProvider,
-    "google_business": GoogleBusinessProvider,
-    "mastodon": MastodonProvider,
-    "devto": DevtoProvider,
 }
 
 # Characters a platform escapes in the caption it publishes. Each one costs two
@@ -99,8 +83,8 @@ def is_video_only(platform: str) -> bool:
 def requires_media(platform: str) -> bool:
     """Whether ``platform`` can't publish text on its own.
 
-    True wherever the provider supports no ``TEXT`` post: Instagram and
-    Pinterest refuse a post with nothing attached, and the video-only
+    True wherever the provider supports no ``TEXT`` post: Instagram
+    refuses a post with nothing attached, and the video-only
     platforms are a stricter case of the same. Derived from the provider, like
     ``is_video_only``, so a new platform is covered without a list to update.
     """

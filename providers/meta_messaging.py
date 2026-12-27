@@ -20,7 +20,7 @@ from .types import InboxMessage
 
 logger = logging.getLogger(__name__)
 
-META_DM_PLATFORMS = {"facebook", "instagram", "instagram_login", "instagram_unified"}
+META_DM_PLATFORMS = {"facebook", "instagram"}
 
 
 def enabled(value) -> bool:

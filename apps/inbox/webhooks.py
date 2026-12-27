@@ -142,22 +142,7 @@ def facebook_webhook(request):
     return _meta_receive(request, platforms=["facebook", "instagram"])
 
 
-@csrf_exempt
-@ratelimit(key="ip", rate="60/m", block=True)
-@require_http_methods(["GET", "POST"])
-def instagram_login_webhook(request):
-    """Instagram (Direct, via Instagram Login) webhook endpoint.
-
-    Separate from `facebook_webhook` because it uses its own verify token and
-    its own app secret (the Instagram App is distinct from the parent Meta App
-    when authenticating via Instagram Login).
-    """
-    if request.method == "GET":
-        return _meta_verify(request, settings.INSTAGRAM_LOGIN_WEBHOOK_VERIFY_TOKEN)
-    return _meta_receive(request, platforms=["instagram_login"])
-
-
-# --- Event handlers (shared between facebook + instagram_login) ---
+# --- Event handlers ---
 
 
 def _handle_facebook_change(account, change: dict):

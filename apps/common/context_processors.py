@@ -161,13 +161,6 @@ _CONNECT_SUGGESTION_ORDER: tuple[str, ...] = (
     "youtube",
     "facebook",
     "linkedin_personal",
-    "threads",
-    "pinterest",
-    "instagram_login",
-    "google_business",
-    "bluesky",
-    "mastodon",
-    "devto",
 )
 
 

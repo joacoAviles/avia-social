@@ -668,22 +668,6 @@ class PublishabilityTests(BulkActionBase):
         pp.refresh_from_db()
         self.assertEqual(pp.status, "scheduled")
 
-    def test_dragging_a_pinterest_draft_without_a_board_is_refused(self):
-        pinterest = SocialAccount.objects.create(
-            workspace=self.workspace,
-            platform="pinterest",
-            account_platform_id="pin-bulk-1",
-            account_name="Pins",
-            connection_status="connected",
-        )
-        pp = self._pp("draft", account=pinterest)
-        self._attach(pp, "image")
-
-        response = self._reschedule(pp)
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("Pinterest needs a board", response.json()["error"])
-
     def test_moving_an_already_scheduled_row_only_retimes_it(self):
         """No promotion, no new commitment — the check is for rows entering the publisher."""
         pp = self._pp("scheduled", scheduled_at=timezone.now() + timedelta(days=1), account=self.tiktok)

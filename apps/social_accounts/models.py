@@ -70,7 +70,7 @@ class SocialAccount(models.Model):
     analytics_checked_at = models.DateTimeField(blank=True, null=True)
     analytics_credentials_version = models.PositiveIntegerField(default=0)
 
-    # Instance URL for Mastodon and Bluesky PDS
+    # Legacy per-instance URL (no current platform uses it).
     instance_url = models.URLField(max_length=500, blank=True, default="")
 
     # Object we subscribed for webhook delivery, when it isn't this account
@@ -388,17 +388,10 @@ class SocialAccount(models.Model):
     PLATFORM_CHAR_LIMITS = {
         "facebook": 63206,
         "instagram": 2200,
-        "instagram_login": 2200,
         "linkedin_personal": 3000,
         "linkedin_company": 3000,
         "tiktok": 2200,
         "youtube": 5000,
-        "pinterest": 500,
-        "threads": 500,
-        "bluesky": 300,
-        "google_business": 1500,
-        "mastodon": 500,
-        "devto": 25000,
     }
 
     @property
@@ -431,28 +424,7 @@ class SocialAccount(models.Model):
             "caption_label": "Description",
             "advanced_fields": ["made_for_kids", "privacy_status", "tags", "thumbnail"],
         },
-        "pinterest": {
-            "needs_title": True,
-            "title_max_length": 100,
-            "title_label": "Pin Title",
-            "caption_label": "Description",
-            "supports_first_comment": False,
-            "advanced_fields": ["allow_comments", "show_similar_products", "alt_text", "cover_image"],
-        },
         "tiktok": {
-            "supports_first_comment": False,
-        },
-        "bluesky": {
-            "supports_first_comment": False,
-        },
-        "google_business": {
-            "supports_first_comment": False,
-        },
-        "devto": {
-            "needs_title": True,
-            "title_max_length": 128,
-            "title_label": "Article Title",
-            "caption_label": "Body (Markdown)",
             "supports_first_comment": False,
         },
     }
@@ -478,8 +450,7 @@ class SocialAccount(models.Model):
         The Facebook-Page flows share one grant across every Page and Instagram
         account that person connected, so the only endpoint that would revoke
         it takes all of them down at once — see
-        ``FacebookProvider.revoke_token``. Instagram Login is excluded: its
-        token belongs to the one account, so disconnect does revoke it.
+        ``FacebookProvider.revoke_token``.
         """
         return self.platform in {
             PlatformCredential.Platform.FACEBOOK,
@@ -492,19 +463,13 @@ class SocialAccount(models.Model):
 
         The disconnect confirmation promises exactly this, so it lists only the
         providers whose ``revoke_token`` calls a revocation endpoint with the
-        token disconnect hands it. Left out, besides the Facebook-Page flows:
-        Pinterest, Threads and DEV.to have no revocation call, and Bluesky's
-        ``deleteSession`` wants the refresh JWT rather than the access JWT it
-        gets — and the app password outlives any session regardless.
+        token disconnect hands it. The Facebook-Page flows are left out.
         """
         return self.platform in {
             PlatformCredential.Platform.YOUTUBE,
-            PlatformCredential.Platform.GOOGLE_BUSINESS,
             PlatformCredential.Platform.TIKTOK,
             PlatformCredential.Platform.LINKEDIN_PERSONAL,
             PlatformCredential.Platform.LINKEDIN_COMPANY,
-            PlatformCredential.Platform.MASTODON,
-            PlatformCredential.Platform.INSTAGRAM_LOGIN,
         }
 
     @property
@@ -516,14 +481,7 @@ class SocialAccount(models.Model):
         grant would survive. The refresh token revokes the same grant and
         outlives it.
         """
-        if (
-            self.platform
-            in {
-                PlatformCredential.Platform.YOUTUBE,
-                PlatformCredential.Platform.GOOGLE_BUSINESS,
-            }
-            and self.oauth_refresh_token
-        ):
+        if self.platform == PlatformCredential.Platform.YOUTUBE and self.oauth_refresh_token:
             return self.oauth_refresh_token
         return self.oauth_access_token
 
@@ -551,35 +509,12 @@ class SocialAccount(models.Model):
         icons = {
             "facebook": "f",
             "instagram": "ig",
-            "instagram_login": "ig",
             "linkedin_personal": "in",
             "linkedin_company": "in",
             "tiktok": "tk",
             "youtube": "yt",
-            "pinterest": "pi",
-            "threads": "th",
-            "bluesky": "bs",
-            "google_business": "gb",
-            "mastodon": "ma",
-            "devto": "dv",
         }
         return icons.get(self.platform, self.platform[:2])
-
-
-class MastodonAppRegistration(models.Model):
-    """Stores per-instance OAuth app registrations for Mastodon federation."""
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    instance_url = models.URLField(max_length=500, unique=True)
-    client_id = EncryptedTextField()
-    client_secret = EncryptedTextField()
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = "social_accounts_mastodon_app_registration"
-
-    def __str__(self):
-        return self.instance_url
 
 
 class PlatformVisibility(models.Model):
@@ -663,7 +598,7 @@ class AnalyticsPlatformConfig(models.Model):
         default and the fact that the admin forbids adding or deleting rows —
         so a missing row always means "nothing has been said about this
         platform", never "an admin turned it off". Without that, every platform
-        slug added after the seed migration (``devto`` was the first) had its
+        slug added after the seed migration had its
         analytics silently switched off, which is invisible from the admin
         because the platform isn't listed there either.
 

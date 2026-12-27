@@ -8,22 +8,15 @@ from apps.common.managers import OrgScopedManager
 # Per-platform required credential keys. Each inner tuple is an "any of these
 # aliases" group; a platform counts as configured only when EVERY group has a
 # non-empty value. Mirrors the keys each provider actually reads — TikTok uses
-# ``client_key`` (not ``client_id``); Meta and Pinterest accept ``app_id`` /
-# ``app_secret`` as aliases for ``client_id`` / ``client_secret``. Platforms
-# with no entry (bluesky, mastodon) use session / per-instance auth and need no
-# app-level credentials.
+# ``client_key`` (not ``client_id``); Meta accepts ``app_id`` /
+# ``app_secret`` as aliases for ``client_id`` / ``client_secret``.
 REQUIRED_CREDENTIAL_KEYS = {
-    "instagram_unified": (("client_id",), ("client_secret",), ("config_id",)),
     "x": (("client_id",), ("client_secret",)),
     "reddit": (("client_id",), ("client_secret",), ("subreddit",), ("user_agent",)),
     "facebook": (("client_id", "app_id"), ("client_secret", "app_secret")),
     "instagram": (("client_id", "app_id"), ("client_secret", "app_secret")),
-    "instagram_login": (("client_id", "app_id"), ("client_secret", "app_secret")),
-    "threads": (("client_id", "app_id"), ("client_secret", "app_secret")),
-    "pinterest": (("client_id", "app_id"), ("client_secret", "app_secret")),
     "tiktok": (("client_key",), ("client_secret",)),
     "youtube": (("client_id",), ("client_secret",)),
-    "google_business": (("client_id",), ("client_secret",)),
     "linkedin_personal": (("client_id",), ("client_secret",)),
     "linkedin_company": (("client_id",), ("client_secret",)),
 }
@@ -46,20 +39,12 @@ class PlatformCredential(models.Model):
     class Platform(models.TextChoices):
         X = "x", "X / Twitter"
         REDDIT = "reddit", "Reddit"
-        INSTAGRAM_UNIFIED = "instagram_unified", "Instagram (Unified Login)"
         FACEBOOK = "facebook", "Facebook"
         INSTAGRAM = "instagram", "Instagram"
-        INSTAGRAM_LOGIN = "instagram_login", "Instagram (Direct)"
         LINKEDIN_PERSONAL = "linkedin_personal", "LinkedIn (Personal Profile)"
         LINKEDIN_COMPANY = "linkedin_company", "LinkedIn (Company Page)"
         TIKTOK = "tiktok", "TikTok"
         YOUTUBE = "youtube", "YouTube"
-        PINTEREST = "pinterest", "Pinterest"
-        THREADS = "threads", "Threads"
-        BLUESKY = "bluesky", "Bluesky"
-        GOOGLE_BUSINESS = "google_business", "Google Business Profile"
-        MASTODON = "mastodon", "Mastodon"
-        DEVTO = "devto", "DEV.to"
 
     class TestResult(models.TextChoices):
         SUCCESS = "success", "Success"

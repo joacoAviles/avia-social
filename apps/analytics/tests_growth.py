@@ -25,7 +25,7 @@ def _snap(acct, ago, value):
 def test_growth_is_last_minus_first(workspace):
     a = SocialAccount.objects.create(
         workspace=workspace,
-        platform="instagram_login",
+        platform="instagram",
         account_platform_id="1",
         account_name="ig",
         oauth_access_token="t",
@@ -41,7 +41,7 @@ def test_growth_is_last_minus_first(workspace):
 def test_single_snapshot_has_no_growth(workspace):
     a = SocialAccount.objects.create(
         workspace=workspace,
-        platform="instagram_login",
+        platform="instagram",
         account_platform_id="1",
         account_name="ig",
         oauth_access_token="t",
@@ -53,7 +53,7 @@ def test_single_snapshot_has_no_growth(workspace):
 
 @pytest.mark.django_db
 def test_workspace_totals_sum_platforms(workspace):
-    for i, (plat, start, end) in enumerate([("instagram_login", 100, 110), ("facebook", 200, 190)]):
+    for i, (plat, start, end) in enumerate([("instagram", 100, 110), ("facebook", 200, 190)]):
         a = SocialAccount.objects.create(
             workspace=workspace,
             platform=plat,
@@ -74,7 +74,7 @@ def test_summary_adds_networks_and_recomputes_engagement(workspace, monkeypatch)
     from apps.analytics import summary
 
     accts = []
-    for i, plat in enumerate(["instagram_login", "facebook"]):
+    for i, plat in enumerate(["instagram", "facebook"]):
         accts.append(
             SocialAccount.objects.create(
                 workspace=workspace,
@@ -108,7 +108,7 @@ def test_summary_page_renders(client, workspace, org_owner, monkeypatch):
     )
     SocialAccount.objects.create(
         workspace=workspace,
-        platform="instagram_login",
+        platform="instagram",
         account_platform_id="1",
         account_name="ig",
         oauth_access_token="t",

@@ -46,7 +46,7 @@ FIRST_COMMENT_REJECTED_MESSAGE = "The platform rejected the first comment. Add i
 FIRST_COMMENT_GENERIC_MESSAGE = "The first comment couldn't be added. Add it manually on the post."
 
 # Not "the connection expired": the same refusal covers a revoked grant and one
-# that never included a scope the post needs (Pinterest's boards:write), and
+# that never included a scope the post needs (a scope a post needs), and
 # the advice is the same for all three.
 PUBLISH_RECONNECT_MESSAGE = (
     "The platform refused our access to this account, so the post couldn't be published. Please reconnect it."
@@ -224,7 +224,7 @@ def _friendly(exc: Exception, copy: dict[str, str], fallback: str) -> str:
     Only ``PublishError`` passes through, and only when it still looks like
     prose. Its messages are written by us for a human and are frequently the
     most useful thing we could say — "TikTok only supports VIDEO posts", "Trim
-    the video and try again", "DEV.to requires a title" — so rewriting them
+    the video and try again", "YouTube requires a title" — so rewriting them
     generically would lose real information.
 
     Everything else is rewritten. ``APIError``/``RateLimitError`` messages are
@@ -442,7 +442,7 @@ def exhausted_publish_message(last_message: str) -> str:
     """The message a post keeps once it has run out of retries.
 
     Anything more specific than a retry promise stays. Replacing every message
-    here is how "TikTok only supports VIDEO posts" and Pinterest's missing-scope
+    here is how "TikTok only supports VIDEO posts" and a missing-scope
     401 both ended as "kept failing ... reconnect the account", hiding the one
     fact the user needed.
     """

@@ -61,65 +61,40 @@ class CredentialForm(forms.Form):
     client_id = forms.CharField(label="Client ID / Client key", max_length=500)
     client_secret = forms.CharField(label="Client secret", widget=forms.PasswordInput, max_length=2000)
     config_id = forms.RegexField(r"\A[0-9]{1,100}\Z", label="Configuration ID (config_id)", required=False)
-    meta_flow = forms.ChoiceField(
-        required=False,
-        choices=[
-            ("", "Selecciona el flujo"),
-            ("instagram_legacy", "Instagram Login anterior"),
-            ("facebook_user", "Facebook Pages · token de usuario"),
-            ("unified_suat", "Unified Login · token de usuario del sistema"),
-        ],
-    )
 
 
 class MetaAppForm(forms.Form):
-    """AVIA 0.3: one Meta app powers Facebook Pages and Instagram vía Facebook;
-    the optional Instagram app (same Meta app, Instagram-login use case) powers
-    Instagram directo. Classic login only — no config_id, no Unified/SUAT."""
+    """One Meta app powers Facebook Pages and Instagram (connected through its
+    Facebook Page). Classic Facebook Login only."""
 
     meta_app_id = forms.RegexField(r"\A[0-9]{5,30}\Z", label="Meta App ID", required=False)
     meta_app_secret = forms.CharField(
         label="Meta App Secret", widget=forms.PasswordInput, max_length=200, required=False
     )
-    instagram_app_id = forms.RegexField(r"\A[0-9]{5,30}\Z", label="Instagram App ID", required=False)
-    instagram_app_secret = forms.CharField(
-        label="Instagram App Secret", widget=forms.PasswordInput, max_length=200, required=False
-    )
     inbox_scopes_enabled = forms.BooleanField(label="Pedir permisos de bandeja de mensajes", required=False)
     messenger_scopes_enabled = forms.BooleanField(label="Pedir permiso de Messenger", required=False)
 
     def __init__(self, *args, stored=None, **kwargs):
-        # ``stored`` = {"meta": (id, secret), "ig": (id, secret)} so an admin can
+        # ``stored`` = {"meta": (id, secret)} so an admin can
         # change the inbox toggle without retyping a secret Meta never shows twice.
         self.stored = stored or {}
         super().__init__(*args, **kwargs)
 
     def clean(self):
         data = super().clean()
-        for prefix, key in (("meta_app", "meta"), ("instagram_app", "ig")):
+        for prefix, key in (("meta_app", "meta"),):
             stored_id, stored_secret = self.stored.get(key, ("", ""))
             if data.get(f"{prefix}_id") and not data.get(f"{prefix}_secret") and str(stored_id) == data[f"{prefix}_id"]:
                 data[f"{prefix}_secret"] = stored_secret
         meta = (data.get("meta_app_id"), data.get("meta_app_secret"))
-        ig = (data.get("instagram_app_id"), data.get("instagram_app_secret"))
         if any(meta) and not all(meta):
             self.add_error("meta_app_secret" if meta[0] else "meta_app_id", "Completa el par App ID / App Secret.")
-        if any(ig) and not all(ig):
-            self.add_error(
-                "instagram_app_secret" if ig[0] else "instagram_app_id", "Completa el par Instagram App ID / Secret."
-            )
-        if not any(meta) and not any(ig):
-            raise forms.ValidationError("Ingresa al menos la app de Meta o la app de Instagram.")
-        if all(meta) and all(ig) and meta[0] == ig[0]:
-            self.add_error(
-                "instagram_app_id",
-                "Es el mismo número que el Meta App ID. El Instagram App ID está en Casos de uso → Instagram → "
-                "Configuración de la API con inicio de sesión de Instagram.",
-            )
+        if not any(meta):
+            raise forms.ValidationError("Ingresa el App ID y el App Secret de Meta.")
         return data
 
 
-META_PLATFORMS = {"facebook", "instagram", "instagram_login", "instagram_unified"}
+META_PLATFORMS = {"facebook", "instagram"}
 
 
 def save_meta_credentials(organization, data) -> list[str]:
@@ -142,14 +117,6 @@ def save_meta_credentials(organization, data) -> list[str]:
                 organization=organization, platform=platform, defaults={"credentials": creds}
             )
             saved.append(platform)
-    if data.get("instagram_app_id") and data.get("instagram_app_secret"):
-        existing = PlatformCredential.objects.filter(organization=organization, platform="instagram_login").first()
-        creds = dict(existing.credentials) if existing else {}
-        creds.update(client_id=data["instagram_app_id"], client_secret=data["instagram_app_secret"])
-        PlatformCredential.objects.update_or_create(
-            organization=organization, platform="instagram_login", defaults={"credentials": creds}
-        )
-        saved.append("instagram_login")
     return saved
 
 
@@ -304,12 +271,6 @@ def journey(request, workspace_id):
                                 organization=workspace.organization, platform="facebook"
                             ).first(),
                         ),
-                        (
-                            "ig",
-                            PlatformCredential.objects.filter(
-                                organization=workspace.organization, platform="instagram_login"
-                            ).first(),
-                        ),
                     )
                     if c
                 }
@@ -365,7 +326,6 @@ def journey(request, workspace_id):
                     if platform == "reddit":
                         values.update(subreddit=subreddit, user_agent=f"web:avia-social:0.1 (by /u/{reddit_username})")
                     values.pop("config_id", None)
-                    values.pop("meta_flow", None)
                     if platform in {"google_login", "google_calendar"}:
                         state, _ = InstallationSetup.objects.get_or_create(pk=1)
                         field = "calendar_credentials" if platform == "google_calendar" else "google_credentials"
@@ -468,12 +428,6 @@ def journey(request, workspace_id):
             "https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data",
         ),
         (
-            "instagram_login",
-            "Instagram directo",
-            "Conecta una cuenta profesional de Instagram sin vincular Facebook.",
-            "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/",
-        ),
-        (
             "instagram",
             "Instagram vía Facebook",
             "Publica, responde comentarios y lee métricas de cuentas profesionales vinculadas a tus páginas.",
@@ -563,7 +517,7 @@ def _meta_context(request, workspace):
     creds = {
         c.platform: c.credentials
         for c in PlatformCredential.objects.filter(
-            organization=workspace.organization, platform__in=["facebook", "instagram", "instagram_login"]
+            organization=workspace.organization, platform__in=["facebook", "instagram"]
         )
     }
 
@@ -577,14 +531,11 @@ def _meta_context(request, workspace):
         "callbacks": {
             "facebook": cb("facebook"),
             "instagram": cb("instagram"),
-            "instagram_login": cb("instagram_login"),
         },
         "origin": public_url(request, "/").rstrip("/"),
         "https_ok": bool(public_base_url()) or request.is_secure(),
         "meta_app_id": str(fb.get("client_id", "")),
         "meta_configured": bool(fb.get("client_id") and fb.get("client_secret")),
-        "instagram_configured": bool(creds.get("instagram_login", {}).get("client_id")),
-        "instagram_app_id": str(creds.get("instagram_login", {}).get("client_id", "")),
         "inbox_enabled": bool(fb.get("inbox_scopes_enabled")),
         "messenger_enabled": bool(fb.get("messenger_scopes_enabled")),
         "has_legacy_config_id": any(c.get("config_id") for c in creds.values()),

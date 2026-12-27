@@ -6,9 +6,7 @@ Handles OAuth flows, account listing, connect/reconnect/disconnect actions.
 import logging
 import secrets
 from datetime import timedelta
-from urllib.parse import urlsplit
 
-from csp.decorators import csp_update
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -21,14 +19,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
 
-from apps.common.validators import is_safe_url as _is_safe_url
 from apps.credentials.models import PlatformCredential, derive_is_configured
 from apps.members.decorators import require_permission
 from providers.exceptions import QuotaExceededError
 
 from . import meta_connect
 from .error_messages import quota_connect_error
-from .models import MastodonAppRegistration, PlatformVisibility, SocialAccount
+from .models import PlatformVisibility, SocialAccount
 from .oauth_aliases import from_url_slug, redirect_uri_from_request, to_url_slug
 from .oauth_pkce import issue_pkce_verifier, pkce_kwargs
 from .provider_factory import _get_provider_for_platform, apply_analytics_scope_flag
@@ -54,8 +51,6 @@ def _get_visible_platform_choices():
 
 def _get_configured_platforms(org_id):
     """Return set of platform names that have credentials configured."""
-    from providers import PROVIDER_REGISTRY
-    from providers.types import AuthType
 
     configured = set(
         PlatformCredential.objects.for_org(org_id).filter(is_configured=True).values_list("platform", flat=True)
@@ -68,15 +63,6 @@ def _get_configured_platforms(org_id):
         # render as connectable, walk the user through the platform's consent
         # screen, and only fail at token exchange with a generic error.
         if derive_is_configured(platform, creds):
-            configured.add(platform)
-
-    # Session-auth platforms (e.g. Bluesky) don't need app-level credentials —
-    # the user supplies their own handle + app password at connect time.
-    # Instance-OAuth platforms (e.g. Mastodon) don't need them either —
-    # we register a per-instance OAuth app on first connect and persist it in
-    # MastodonAppRegistration.
-    for platform, provider_cls in PROVIDER_REGISTRY.items():
-        if provider_cls().auth_type in (AuthType.SESSION, AuthType.INSTANCE_OAUTH):
             configured.add(platform)
 
     return configured
@@ -118,58 +104,6 @@ def _unsign_state(state_str):
         salt="social-oauth-state",
         max_age=OAUTH_STATE_MAX_AGE,
     )
-
-
-def _normalize_mastodon_instance_url(raw):
-    """Normalize user-supplied Mastodon instance input to `scheme://host[:port]`.
-
-    Accepts: bare hosts (`mastodon.social`), URLs with paths (`https://mastodon.social/@user`),
-    fediverse handles (`@user@mastodon.social`, `user@mastodon.social`), and values with
-    extra whitespace or trailing slashes. Defaults the scheme to https when missing.
-    Returns an empty string when the input has no host.
-    """
-    value = (raw or "").strip()
-    if not value:
-        return ""
-
-    # Fediverse handle form: `@user@host` or `user@host`. If there's exactly one '@'
-    # and no scheme, treat it as a handle and extract the host. Two '@'s means a
-    # leading '@' plus user@host.
-    if "://" not in value and "@" in value:
-        parts = value.lstrip("@").split("@")
-        if len(parts) == 2 and parts[1]:
-            value = parts[1]
-
-    if "://" not in value:
-        value = f"https://{value}"
-
-    parts = urlsplit(value)
-    if not parts.netloc:
-        return ""
-    scheme = parts.scheme or "https"
-    return f"{scheme}://{parts.netloc}"
-
-
-def _resolve_mastodon_extra_creds(session_data):
-    """Resolve Mastodon instance-specific credentials from the OAuth session.
-
-    Returns a dict suitable for `_get_provider_for_platform(**extra_creds)`
-    containing `instance_url`, and `client_id`/`client_secret` when a matching
-    `MastodonAppRegistration` exists. Empty dict when no instance_url is set.
-    """
-    extra_creds: dict = {}
-    instance_url = (session_data or {}).get("instance_url", "")
-    if not instance_url:
-        return extra_creds
-
-    extra_creds["instance_url"] = instance_url
-    try:
-        reg = MastodonAppRegistration.objects.get(instance_url=instance_url)
-        extra_creds["client_id"] = reg.client_id
-        extra_creds["client_secret"] = reg.client_secret
-    except MastodonAppRegistration.DoesNotExist:
-        pass
-    return extra_creds
 
 
 # ------------------------------------------------------------------
@@ -243,14 +177,6 @@ def connect_platform(request, workspace_id):
             f"Platform credentials for {platform} are not configured. Please contact your administrator.",
         )
         return redirect("social_accounts:connect", workspace_id=workspace_id)
-
-    # Special auth flows
-    if platform == PlatformCredential.Platform.BLUESKY:
-        return redirect("social_accounts:connect_bluesky", workspace_id=workspace_id)
-    if platform == PlatformCredential.Platform.MASTODON:
-        return redirect("social_accounts:connect_mastodon", workspace_id=workspace_id)
-    if platform == PlatformCredential.Platform.DEVTO:
-        return redirect("social_accounts:connect_devto", workspace_id=workspace_id)
 
     # Standard OAuth flow
     provider = _get_provider_for_platform(platform, request.org.id)
@@ -349,18 +275,12 @@ def oauth_callback(request, platform):
         raise PermissionDenied("You no longer have permission to manage social accounts.")
 
     try:
-        # For Mastodon, we need instance-specific credentials from session + registration
-        extra_creds: dict = {}
-        if platform == PlatformCredential.Platform.MASTODON:
-            extra_creds = _resolve_mastodon_extra_creds(session_data)
-
-        provider = _get_provider_for_platform(platform, ws_membership.workspace.organization_id, **extra_creds)
+        provider = _get_provider_for_platform(platform, ws_membership.workspace.organization_id)
         redirect_uri = redirect_uri_from_request(request)
         tokens = provider.exchange_code(code, redirect_uri, **pkce_kwargs(session_data.get("code_verifier")))
 
         # Facebook/Instagram/LinkedIn Company: connect Pages, not personal profiles
         if platform in (
-            PlatformCredential.Platform.INSTAGRAM_UNIFIED,
             PlatformCredential.Platform.FACEBOOK,
             PlatformCredential.Platform.INSTAGRAM,
             PlatformCredential.Platform.LINKEDIN_COMPANY,
@@ -421,10 +341,7 @@ def oauth_callback(request, platform):
                         "Manage admins, then reconnect."
                     )
                 else:
-                    if platform == PlatformCredential.Platform.INSTAGRAM_UNIFIED:
-                        warning = "Meta completó el inicio de sesión, pero su API devolvió cero cuentas de Instagram asignadas. No se vinculó ninguna cuenta. Comprueba que la configuración elegida tenga la etiqueta «Compatible con el inicio de sesión con Instagram» y que el diálogo incluya tu cuenta. No necesitas eliminar permisos adicionales ni cambiar la caducidad del token."
-                    else:
-                        warning = meta_connect.empty_discovery_message(platform, granted)
+                    warning = meta_connect.empty_discovery_message(platform, granted)
                 messages.warning(request, warning)
                 return _after_connect_redirect(workspace_id, "social_accounts:list")
 
@@ -438,7 +355,6 @@ def oauth_callback(request, platform):
             access_token=tokens.access_token,
             refresh_token=tokens.refresh_token,
             expires_in=tokens.expires_in,
-            instance_url=extra_creds.get("instance_url", ""),
         )
         messages.success(request, f"Connected {profile.name} successfully.")
 
@@ -586,205 +502,6 @@ def select_account(request):
 
 
 # ------------------------------------------------------------------
-# Bluesky Connect (session-based, no OAuth)
-# ------------------------------------------------------------------
-
-
-@login_required
-@require_permission("manage_social_accounts")
-def connect_bluesky(request, workspace_id):
-    """Connect a Bluesky account via handle + app password."""
-    if request.method == "GET":
-        return render(
-            request,
-            "social_accounts/bluesky_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    handle = request.POST.get("handle", "").strip().lstrip("@")
-    app_password = request.POST.get("app_password", "").strip()
-
-    if not handle or not app_password:
-        messages.error(request, "Handle and app password are required.")
-        return render(
-            request,
-            "social_accounts/bluesky_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    try:
-        provider = _get_provider_for_platform(PlatformCredential.Platform.BLUESKY, request.org.id)
-        tokens = provider.create_session(handle, app_password)
-        profile = provider.get_profile(tokens.access_token)
-
-        _create_or_update_account(
-            workspace_id=workspace_id,
-            platform=PlatformCredential.Platform.BLUESKY,
-            profile=profile,
-            access_token=tokens.access_token,
-            refresh_token=tokens.refresh_token,
-            expires_in=tokens.expires_in,
-            instance_url=provider.pds_url,
-        )
-        messages.success(request, f"Connected {profile.name} on Bluesky.")
-
-    except Exception:
-        logger.exception("Bluesky connection failed")
-        messages.error(
-            request,
-            "Failed to connect Bluesky account. Check your handle and app password.",
-        )
-        return render(
-            request,
-            "social_accounts/bluesky_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    return redirect("calendar:calendar", workspace_id=workspace_id)
-
-
-# ------------------------------------------------------------------
-# DEV.to Connect (API-key based, no OAuth)
-# ------------------------------------------------------------------
-
-
-@login_required
-@require_permission("manage_social_accounts")
-def connect_devto(request, workspace_id):
-    """Connect a DEV.to account via a personal API key."""
-    if request.method == "GET":
-        return render(
-            request,
-            "social_accounts/devto_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    api_key = request.POST.get("api_key", "").strip()
-    if not api_key:
-        messages.error(request, "A DEV.to API key is required.")
-        return render(
-            request,
-            "social_accounts/devto_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    try:
-        provider = _get_provider_for_platform(PlatformCredential.Platform.DEVTO, request.org.id)
-        profile = provider.get_profile(api_key)
-        _create_or_update_account(
-            workspace_id=workspace_id,
-            platform=PlatformCredential.Platform.DEVTO,
-            profile=profile,
-            access_token=api_key,
-        )
-        messages.success(request, f"Connected {profile.name} on DEV.to.")
-    except Exception:
-        logger.exception("DEV.to connection failed")
-        messages.error(request, "Failed to connect DEV.to account. Check your API key.")
-        return render(request, "social_accounts/devto_connect.html", {"workspace_id": workspace_id})
-
-    return redirect("calendar:calendar", workspace_id=workspace_id)
-
-
-# ------------------------------------------------------------------
-# Mastodon Connect (instance-based OAuth)
-# ------------------------------------------------------------------
-
-
-@csp_update(FORM_ACTION="'self' https:")
-@login_required
-@require_permission("manage_social_accounts")
-def connect_mastodon(request, workspace_id):
-    """Connect a Mastodon account via instance URL + OAuth."""
-    if request.method == "GET":
-        return render(
-            request,
-            "social_accounts/mastodon_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    instance_url = _normalize_mastodon_instance_url(request.POST.get("instance_url", ""))
-    if not instance_url:
-        messages.error(request, "Instance URL is required.")
-        return render(
-            request,
-            "social_accounts/mastodon_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    # Validate against SSRF - reject private/reserved IP ranges
-    if not _is_safe_url(instance_url):
-        messages.error(request, "Invalid instance URL. Private or reserved addresses are not allowed.")
-        return render(
-            request,
-            "social_accounts/mastodon_connect.html",
-            {"workspace_id": workspace_id},
-        )
-
-    # Check for existing app registration or create one
-    try:
-        registration = MastodonAppRegistration.objects.get(instance_url=instance_url)
-        client_id = registration.client_id
-        client_secret = registration.client_secret
-    except MastodonAppRegistration.DoesNotExist:
-        # Register app on this instance
-        try:
-            provider = _get_provider_for_platform(
-                PlatformCredential.Platform.MASTODON,
-                request.org.id,
-                instance_url=instance_url,
-            )
-            redirect_uri = _build_redirect_uri(request, PlatformCredential.Platform.MASTODON)
-            app_data = provider.register_app(instance_url, redirect_uri)
-            registration = MastodonAppRegistration.objects.create(
-                instance_url=instance_url,
-                client_id=app_data["client_id"],
-                client_secret=app_data["client_secret"],
-            )
-            client_id = app_data["client_id"]
-            client_secret = app_data["client_secret"]
-        except Exception:
-            logger.exception("Mastodon app registration failed for %s", instance_url)
-            messages.error(
-                request,
-                f"Failed to register with {instance_url}. Check the URL.",
-            )
-            return render(
-                request,
-                "social_accounts/mastodon_connect.html",
-                {"workspace_id": workspace_id},
-            )
-
-    # Initiate OAuth
-    provider = _get_provider_for_platform(
-        PlatformCredential.Platform.MASTODON,
-        request.org.id,
-        instance_url=instance_url,
-        client_id=client_id,
-        client_secret=client_secret,
-    )
-
-    nonce = secrets.token_urlsafe(32)
-    state = _sign_state(
-        workspace_id,
-        PlatformCredential.Platform.MASTODON,
-        request.user.id,
-        nonce,
-    )
-
-    request.session[OAUTH_SESSION_KEY] = {
-        "nonce": nonce,
-        "workspace_id": str(workspace_id),
-        "platform": PlatformCredential.Platform.MASTODON,
-        "instance_url": instance_url,
-    }
-
-    redirect_uri = _build_redirect_uri(request, PlatformCredential.Platform.MASTODON)
-    auth_url = provider.get_auth_url(redirect_uri, state)
-    return redirect(auth_url)
-
-
-# ------------------------------------------------------------------
 # Reconnect
 # ------------------------------------------------------------------
 
@@ -796,13 +513,6 @@ def reconnect(request, workspace_id, account_id):
     """Re-initiate OAuth for an existing account."""
     account = get_object_or_404(SocialAccount.objects.for_workspace(workspace_id), id=account_id)
     platform = account.platform
-
-    if platform == PlatformCredential.Platform.BLUESKY:
-        return redirect("social_accounts:connect_bluesky", workspace_id=workspace_id)
-    if platform == PlatformCredential.Platform.MASTODON:
-        return redirect("social_accounts:connect_mastodon", workspace_id=workspace_id)
-    if platform == PlatformCredential.Platform.DEVTO:
-        return redirect("social_accounts:connect_devto", workspace_id=workspace_id)
 
     # Standard OAuth reconnect
     provider = _get_provider_for_platform(platform, request.org.id)
@@ -906,9 +616,7 @@ def disconnect(request, workspace_id, account_id):
     if account.oauth_access_token:
         unsubscribe_account_webhooks(account)
 
-    # Try to revoke token. The account's own credentials, not just the org's:
-    # a Mastodon grant lives on the account's instance, under that instance's
-    # app registration, and revoking without them calls an empty base URL.
+    # Try to revoke token with the account's own resolved credentials.
     try:
         from apps.publisher.engine import _resolve_publish_credentials
         from providers import get_provider

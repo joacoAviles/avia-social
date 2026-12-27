@@ -2,9 +2,34 @@
 
 Gestión social autohospedada, derivada de [BrightBean Studio](https://github.com/brightbeanxyz/brightbean-studio), bajo **AGPL-3.0**. Marcas independientes, editor, calendario, aprobaciones y API, con identidad versionada desde repositorios privados de GitHub.
 
-**Versión inicial para validación local. Ninguna red social se declara probada en vivo.** El envío real está desactivado por defecto. No incluye credenciales, logos, manifiestos ni documentos privados del AVIA Brand System.
+Consulta la guía [Conectar Facebook e Instagram](docs/META-SETUP.md), las [novedades de 0.3](docs/RELEASE-0.3.md) y el historial [0.2](docs/RELEASE-0.2.md). No incluye credenciales, logos ni documentos privados del AVIA Brand System; el envío real está desactivado por defecto (`AVIA_PUBLISH_ENABLED`).
 
-Consulta [novedades de 0.3](docs/RELEASE-0.3.md) y la guía [Conectar Facebook e Instagram](docs/META-SETUP.md). Historial: [0.2](docs/RELEASE-0.2.md).
+## Qué funciona hoy
+
+**Redes soportadas (8):** Facebook (Páginas), Instagram (cuentas profesionales, conectadas **a través de su Página de Facebook**), YouTube, LinkedIn personal, LinkedIn empresa, X, Reddit y TikTok. Se eliminaron Instagram con Unified Login, Instagram Direct, Pinterest, Threads, Bluesky, Google Business, Mastodon y DEV.to. Cada cuenta de Instagram necesita su propia Página de Facebook vinculada.
+
+| Función | Qué hace |
+|---|---|
+| Publicar y programar | Editor, calendario, borradores, variantes por cuenta, aprobaciones, publicación en lote con reintentos |
+| **Difundir** | Una publicación a varias redes a la vez, adaptada a cada una |
+| **Piloto automático** | Programa y publica contenido recurrente según reglas |
+| **Automatización** | Reglas por palabra clave sobre comentarios y mensajes |
+| **Respuestas automáticas** | Responde comentarios y mensajes con plantillas y límites anti-spam |
+| **DM privado a comentaristas** | Responde por mensaje privado al comentario (una vez por comentario, hasta 7 días, límite de Meta) |
+| **Etiquetas de contactos** | Segmenta a quienes escriben y filtra la bandeja |
+| **Clips de YouTube** | Descarga y recorta clips (`yt-dlp`) para reutilizarlos como publicaciones |
+| Bandeja social | Comentarios, menciones y mensajes de Facebook, Instagram, YouTube y otras en un solo lugar |
+| Analítica | Métricas por cuenta y por publicación en las redes que exponen API |
+| Multi-marca | Varias marcas en workspaces separados, identidad versionada desde GitHub |
+| API y MCP | `/api/v1/docs`, claves por workspace con permisos y herramientas MCP para agentes |
+
+**Estado de validación, sin adornos**
+
+- Verificado en producción: conexión OAuth de Facebook (Páginas), Instagram por Página y YouTube (varios canales por marca, sin duplicados).
+- Cubierto por pruebas automáticas (2736): publicación, reintentos, bandeja, respuestas, DM privado, etiquetas, analítica, API y migraciones. Las llamadas reales a Meta no se pueden ejercitar desde CI.
+- Límites de Meta que no se pueden sortear: un primer DM a un seguidor no está permitido en Instagram; los mensajes solo salen dentro de la ventana de 24 h (7 días con la etiqueta `HUMAN_AGENT`); Messenger requiere el permiso `pages_messaging` aprobado por Meta.
+- TikTok necesita su app y auditoría propias antes de publicar en público. X y Reddit requieren sus propias credenciales.
+- No incluye: flujos conversacionales tipo ManyChat, difusiones masivas ni WhatsApp.
 
 ## Distribución autohospedada
 
@@ -12,7 +37,7 @@ Cada persona u organización instala AVIA Social en su propio Docker y controla 
 
 Las conexiones sociales requieren las aplicaciones OAuth y permisos de cada instalación. GitHub es opcional: cada instalación puede vincular explícitamente su propio repositorio de identidad con credenciales de lectura. Las tres fuentes privadas AVIA siguen siendo exclusivas de sus marcas y no son necesarias para arrancar.
 
-El objetivo de una versión estable es permitir instalación limpia y actualizaciones verificadas sin recrear datos ni conexiones. La versión 0.2 sigue en validación externa; consulte las condiciones de aceptación antes de usar cuentas reales.
+El objetivo de una versión estable es permitir instalación limpia y actualizaciones verificadas sin recrear datos ni conexiones. Consulte las condiciones de aceptación antes de usar cuentas reales.
 
 ## Instalación
 
@@ -80,19 +105,19 @@ La identidad aprobada gobierna nombre y colores del workspace; tipografías, est
 
 ## Funciones y límites
 
-| Área | Entrega 0.1 |
+| Área | Estado |
 |---|---|
 | Marcas y usuarios | Workspaces separados, roles heredados, fuentes GitHub únicas, auditoría de revisión |
 | Identidad | Catálogo por commit, aprobación humana, descarga privada, nombre/colores desde fuente aprobada |
 | Editor y calendario | Código heredado: borradores, medios, variantes por cuenta, aprobaciones, programación y vistas de calendario |
-| Redes sociales | Adaptadores heredados; necesitan apps OAuth, permisos y prueba por plataforma. **Cero redes validadas en vivo en esta entrega** |
+| Redes sociales | Facebook, Instagram (por Página), YouTube, LinkedIn, X, Reddit y TikTok; necesitan apps OAuth, permisos y prueba por plataforma (ver «Qué funciona hoy») |
 | API | API heredada `/api/v1/docs`; claves por workspace y permisos; lectura privada `/api/v1/brand/` |
 | Webhooks | GitHub HMAC entrante con deduplicación; eventos de revisión salientes firmados mediante outbox |
 | Rundeck | Job importable desactivado para sincronizar; no se modificó ningún servidor Rundeck |
 | n8n | Perfil Compose opcional y guía; sin workflows activos ni integración real validada |
 | ChatbotX | Contrato de extensión futuro; no instalado ni conectado |
 
-No forman parte de la aceptación 0.1: bots, DM/WhatsApp automatizados, campañas de correo, IA/Whisper, CRM, analítica real, SSO corporativo y plugins ejecutables arbitrarios. Algunas pantallas heredadas pueden existir, pero no representan funciones nuevas verificadas de AVIA.
+Fuera de alcance: flujos conversacionales tipo ManyChat, difusiones masivas, WhatsApp, campañas de correo, IA/Whisper, CRM, SSO corporativo y plugins ejecutables arbitrarios.
 
 Para habilitar publicaciones, valide primero OAuth, cuenta de prueba, permisos, límites y aprobación editorial. Después cambie `AVIA_PUBLISH_ENABLED=true` y recree app/worker. La seguridad de envíos depende también de los permisos del workspace y de la plataforma. La opción no es un interruptor general de toda salida de red: las cuentas conectadas pueden iniciar sincronizaciones heredadas.
 

@@ -377,37 +377,35 @@ def test_guides_explain_repository_token_and_tiktok_https(session):
     assert "Falta HTTPS para conectar TikTok" not in secure_html
 
 
-def test_instagram_direct_can_start_without_facebook(session):
+def test_meta_app_enables_facebook_and_instagram_page_flows(session):
     client, ws, url = session
     client.post(
         url + "?step=connections&configure=meta",
-        {"action": "meta", "instagram_app_id": "222222", "instagram_app_secret": "synthetic-ig-secret"},
+        {"action": "meta", "meta_app_id": "111111", "meta_app_secret": "synthetic-meta-secret"},
         HTTP_HOST="localhost",
     )
-    assert not PlatformCredential.objects.filter(organization=ws.organization, platform="facebook").exists()
+    for platform in ("facebook", "instagram"):
+        assert PlatformCredential.objects.filter(organization=ws.organization, platform=platform).exists()
     response = client.get(url + "?step=connections")
     cards = {card["platform"]: card for card in response.context["cards"]}
-    assert cards["instagram_login"]["configured"]
-    assert not cards["facebook"]["configured"]
-    assert "Conectar Instagram directo" in response.content.decode()
-    assert "Habilitar Facebook" in response.content.decode()
+    assert cards["facebook"]["configured"]
+    assert cards["instagram"]["configured"]
+    assert "instagram_login" not in cards
 
 
 def test_connections_hide_admin_forms_and_offer_existing_oauth(session):
     client, ws, url = session
     PlatformCredential.objects.create(
         organization=ws.organization,
-        platform="instagram_login",
+        platform="facebook",
         credentials={"client_id": "synthetic", "client_secret": "synthetic"},
     )
     html = client.get(url + "?step=connections").content.decode()
     assert 'name="client_secret"' not in html
     assert 'name="token"' not in html
-    assert "Conectar Instagram directo" in html
     assert reverse("social_accounts:connect", args=[ws.id]) in html
-    admin = client.get(url + "?step=connections&configure=instagram_login").content.decode()
-    assert 'name="instagram_app_secret"' in admin
-    assert "Meta · Facebook e Instagram" in admin
+    admin = client.get(url + "?step=connections&configure=meta").content.decode()
+    assert 'name="meta_app_secret"' in admin
 
 
 def test_unified_card_is_gone(session):

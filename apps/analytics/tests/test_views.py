@@ -68,7 +68,7 @@ def _account_url(workspace, account):
 
 @pytest.mark.django_db
 def test_instagram_direct_account_is_listed_and_available(owner_client, workspace):
-    account = _account(workspace, "instagram_login", "Direct IG")
+    account = _account(workspace, "instagram", "Direct IG")
 
     response = owner_client.get(_account_url(workspace, account))
 
@@ -85,8 +85,8 @@ def test_disabled_platform_account_stays_listed_with_a_reason(owner_client, work
     where the platform is switched on. Anchored on the note's id rather than its
     prose so the copy can be reworded without touching this test.
     """
-    account = _account(workspace, "instagram_login", "Direct IG")
-    _disable_analytics("instagram_login")
+    account = _account(workspace, "instagram", "Direct IG")
+    _disable_analytics("instagram")
 
     response = owner_client.get(_account_url(workspace, account))
 
@@ -104,8 +104,8 @@ def test_disabled_platform_account_stays_listed_with_a_reason(owner_client, work
 @pytest.mark.django_db
 def test_index_lands_on_the_only_account_even_when_disabled(owner_client, workspace):
     """Better to land on the explanation than on "connect an account"."""
-    account = _account(workspace, "instagram_login", "Direct IG")
-    _disable_analytics("instagram_login")
+    account = _account(workspace, "instagram", "Direct IG")
+    _disable_analytics("instagram")
 
     response = owner_client.get(reverse("analytics:index", kwargs={"workspace_id": workspace.id}), follow=True)
 
@@ -117,7 +117,7 @@ def test_index_lands_on_the_only_account_even_when_disabled(owner_client, worksp
 @pytest.mark.django_db
 def test_index_prefers_an_account_with_analytics_available(owner_client, workspace):
     disabled = _account(workspace, "facebook", "AAA Disabled")
-    available = _account(workspace, "instagram_login", "ZZZ Available")
+    available = _account(workspace, "instagram", "ZZZ Available")
     _disable_analytics("facebook")
 
     response = owner_client.get(reverse("analytics:index", kwargs={"workspace_id": workspace.id}), follow=True)
@@ -130,8 +130,8 @@ def test_index_prefers_an_account_with_analytics_available(owner_client, workspa
 
 @pytest.mark.django_db
 def test_inherently_unavailable_platform_gets_no_reconnect_hint(owner_client, workspace):
-    """Bluesky has no analytics API — reconnecting would achieve nothing."""
-    account = _account(workspace, "bluesky", "Bluesky")
+    """LinkedIn personal profiles have no analytics API — reconnecting would achieve nothing."""
+    account = _account(workspace, "linkedin_personal", "Personal")
 
     response = owner_client.get(_account_url(workspace, account))
 
@@ -143,8 +143,8 @@ def test_inherently_unavailable_platform_gets_no_reconnect_hint(owner_client, wo
 @pytest.mark.django_db
 def test_disconnected_account_is_not_listed(owner_client, workspace):
     """The connection-status filter is the one that still drops accounts."""
-    listed = _account(workspace, "instagram_login", "Direct IG")
-    dropped = _account(workspace, "threads", "Threads")
+    listed = _account(workspace, "instagram", "Direct IG")
+    dropped = _account(workspace, "reddit", "Threads")
     dropped.connection_status = SocialAccount.ConnectionStatus.ERROR
     dropped.save(update_fields=["connection_status"])
 
@@ -154,32 +154,16 @@ def test_disconnected_account_is_not_listed(owner_client, workspace):
 
 
 @pytest.mark.django_db
-def test_devto_account_renders_the_unavailable_state(owner_client, workspace):
-    """DEV.to has no metrics methods and no entry in the PLATFORM_* maps.
-
-    It reaches the page now that a missing config row counts as enabled, so the
-    platform-keyed lookups all have to tolerate it rather than KeyError.
-    """
-    account = _account(workspace, "devto", "Dev Blog")
-
-    response = owner_client.get(_account_url(workspace, account))
-
-    assert response.status_code == 200
-    assert response.context["analytics_unavailable"] is True
-    assert response.context["analytics_disabled_by_admin"] is False
-
-
-@pytest.mark.django_db
 def test_unavailable_account_suppresses_the_scope_reconnect_banner(owner_client, workspace):
     """Two reconnect CTAs on one screen give contradictory instructions.
 
     The unavailable state carries its own, so the insufficient-scope banner
     stands down while it's showing.
     """
-    account = _account(workspace, "instagram_login", "Direct IG")
+    account = _account(workspace, "instagram", "Direct IG")
     account.analytics_needs_reconnect = True
     account.save(update_fields=["analytics_needs_reconnect"])
-    _disable_analytics("instagram_login")
+    _disable_analytics("instagram")
 
     response = owner_client.get(_account_url(workspace, account))
 
@@ -188,7 +172,7 @@ def test_unavailable_account_suppresses_the_scope_reconnect_banner(owner_client,
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("platform", ["instagram_login", "bluesky"])
+@pytest.mark.parametrize("platform", ["instagram", "reddit"])
 def test_pages_never_leak_raw_template_tags(owner_client, workspace, platform):
     """Django's ``{# #}`` is single-line only: a multi-line one is emitted as
     visible page text instead of being stripped. Cheap to assert, and it caught

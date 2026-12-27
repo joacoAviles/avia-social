@@ -324,7 +324,7 @@ def record_missing_scopes(account) -> list[str]:
     untouched, so a transient error can't erase a real warning. A platform
     that has no way to answer (``None``) is different — nothing can be known
     missing from the new grant, so any earlier verdict about the old one, such
-    as the flag migration 0021 put on every Pinterest account, is cleared.
+    as the flag an earlier migration put on some accounts, is cleared.
     """
     try:
         provider = _get_provider_for_platform(account.platform, account.workspace.organization_id)

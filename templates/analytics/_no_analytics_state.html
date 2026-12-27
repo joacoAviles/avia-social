@@ -15,10 +15,10 @@
         {% if analytics_disabled_by_admin %}
         {% comment %}
         Admin-disabled, not an API limitation — so unlike the LinkedIn Personal
-        / Bluesky / Mastodon copy above, there is something to do about it.
+        copy above, there is something to do about it.
         "May need reconnecting" rather than a promise that this page will offer
         the button: whether the stored token can read insights depends on the
-        platform (Instagram Direct now always asks for the scope; Facebook /
+        platform (Facebook /
         TikTok / YouTube still gate theirs on this toggle), and the re-check
         that surfaces the Reconnect banner is a background task — it doesn't
         run if the worker is down, and a bulk queryset.update() of the toggle

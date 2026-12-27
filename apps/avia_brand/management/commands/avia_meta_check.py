@@ -33,10 +33,10 @@ class Command(BaseCommand):
             )
         origin = base or settings.APP_URL.rstrip("/")
         self.stdout.write("\nRegistra en Meta (coincidencia exacta):")
-        for slug in ("facebook", "instagram", "instagram_login"):
+        for slug in ("facebook", "instagram"):
             self.stdout.write(f"  {origin}/social-accounts/callback/{slug}/")
 
-        for cred in PlatformCredential.objects.filter(platform__in=["facebook", "instagram", "instagram_login"]):
+        for cred in PlatformCredential.objects.filter(platform__in=["facebook", "instagram"]):
             c = cred.credentials or {}
             label = f"{cred.organization} · {cred.platform}"
             if not (c.get("client_id") and c.get("client_secret")):
@@ -45,7 +45,7 @@ class Command(BaseCommand):
                 continue
             if c.get("config_id"):
                 self.stdout.write(self.style.WARNING(f"! {label}: config_id antiguo guardado (se ignora en 0.3)"))
-            if cred.platform == "instagram_login" or options["offline"]:
+            if options["offline"]:
                 self.stdout.write(f"· {label}: App ID {c['client_id']} guardado")
                 continue
             ok, msg = validate_meta_app(str(c["client_id"]), str(c["client_secret"]))

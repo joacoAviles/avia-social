@@ -25,7 +25,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             "--platform",
-            help="Only this platform (e.g. facebook, instagram, instagram_login).",
+            help="Only this platform (e.g. facebook, instagram).",
         )
         parser.add_argument(
             "--workspace",

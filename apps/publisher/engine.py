@@ -65,8 +65,7 @@ def _resolve_publish_credentials(account, *, read_only=False):
     """Resolve the credentials dict for publishing on behalf of `account`.
 
     Combines org-level `PlatformCredential` (with `.env` dominant) with
-    per-account federation metadata (Mastodon `instance_url` +
-    `MastodonAppRegistration`, Bluesky `pds_url`). Returns a plain dict
+    per-account Meta metadata. Returns a plain dict
     suitable for `get_provider(platform, credentials)`.
     """
     if not read_only and not getattr(settings, "AVIA_PUBLISH_ENABLED", True):
@@ -77,49 +76,13 @@ def _resolve_publish_credentials(account, *, read_only=False):
     # .env is dominant; admin-entered org credentials are the fallback.
     credentials = resolve_platform_credentials(platform, account.workspace.organization_id)
 
-    if platform == "mastodon" and account.instance_url:
-        from apps.common.validators import is_safe_url
-
-        if is_safe_url(account.instance_url):
-            credentials["instance_url"] = account.instance_url
-            if not credentials.get("client_id"):
-                from apps.social_accounts.models import MastodonAppRegistration
-
-                try:
-                    reg = MastodonAppRegistration.objects.get(instance_url=account.instance_url)
-                    credentials["client_id"] = reg.client_id
-                    credentials["client_secret"] = reg.client_secret
-                except MastodonAppRegistration.DoesNotExist:
-                    pass
-        else:
-            logger.warning(
-                "Mastodon instance URL failed SSRF check for account %s",
-                account.id,
-            )
-    elif platform == "bluesky" and account.instance_url:
-        from apps.common.validators import is_safe_url
-
-        if is_safe_url(account.instance_url):
-            credentials["pds_url"] = account.instance_url
-        else:
-            logger.warning(
-                "Bluesky PDS URL failed SSRF check for account %s",
-                account.id,
-            )
-    elif platform == "facebook":
+    if platform == "facebook":
         credentials["page_id"] = account.account_platform_id
-    elif platform in ("instagram", "instagram_login", "instagram_unified"):
+    elif platform == "instagram":
         credentials["ig_user_id"] = account.account_platform_id
-        if platform == "instagram":
-            credentials["page_id"] = account.webhook_target_id
-            credentials["missing_scopes"] = account.missing_scopes
-            credentials["messaging_access"] = account.messaging_access
-        elif platform == "instagram_unified":
-            # Unified Login stores the linked Page ID in webhook_target_id when
-            # the account is set up. Without page_id the DM fetch exits early.
-            if account.webhook_target_id:
-                credentials["page_id"] = account.webhook_target_id
-            credentials["messaging_access"] = account.messaging_access
+        credentials["page_id"] = account.webhook_target_id
+        credentials["missing_scopes"] = account.missing_scopes
+        credentials["messaging_access"] = account.messaging_access
         # The comment poll and the first-comment reconciliation both match our
         # own comments on handle as well as id: Instagram often returns a
         # comment's ``username`` without a ``from`` object, and an unrecognised
@@ -775,14 +738,11 @@ class PublishEngine:
         if blocker:
             raise PublishError(blocker, platform=account.get_platform_display(), retryable=False)
 
-        # Refreshes an expiring token first — covers OAuth2 providers *and*
-        # session providers like Bluesky, whose accessJwt expires after only a
-        # few hours and must be renewed before each publish.
         provider, access_token = _provider_and_access_token(account)
 
         # Download media from storage (S3/cloud) to temp files for upload
         # and collect public URLs (presigned R2 / absolute) for providers
-        # that require fetchable URLs (Instagram, Threads, Google Business, etc.)
+        # that require fetchable URLs (Instagram, etc.)
         media_files = []
         media_urls = []
         # Per-item media type, parallel to media_urls. Sniffed from magic bytes
@@ -878,27 +838,12 @@ class PublishEngine:
                 except MediaAsset.DoesNotExist:
                     logger.warning("Thumbnail asset %s not found", thumb_asset_id)
 
-            # Resolve cover_image_asset_id → temp file (Pinterest video pins)
-            cover_asset_id = extra.pop("cover_image_asset_id", None)
-            if cover_asset_id:
-                try:
-                    cover_asset = MediaAsset.objects.get(id=cover_asset_id)
-                    if cover_asset.file:
-                        suffix = os.path.splitext(cover_asset.filename)[1] or ".jpg"
-                        tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)  # noqa: SIM115
-                        tmp.close()
-                        temp_files.append(tmp.name)
-                        download_to_path(cover_asset.file, tmp.name)
-                        extra["cover_image_file"] = tmp.name
-                except MediaAsset.DoesNotExist:
-                    logger.warning("Cover image asset %s not found", cover_asset_id)
-
             post_type = self._resolve_post_type(
                 platform=platform,
                 platform_extra=platform_extra,
                 # Count attachments, NOT downloaded files: media_files is empty
                 # for URL-only providers, and counting it there would silently
-                # demote every Instagram/Threads carousel to a single post.
+                # demote every Instagram carousel to a single post.
                 media_count=usable_attachments,
                 first_media_type=first_media_type,
             )
@@ -1001,8 +946,7 @@ class PublishEngine:
         Priority:
         1. Explicit hint in platform_extra (validated against PostType enum,
            and against the media actually attached right now)
-        2. Platform defaults (Pinterest → PIN)
-        3. Multi-media on carousel-capable platforms → CAROUSEL
+        2. Multi-media on carousel-capable platforms → CAROUSEL
         4. Fallback: video → VIDEO (REEL on Instagram), image → IMAGE, else → TEXT
         """
         # 1. Explicit post_type hint from platform_extra
@@ -1021,26 +965,17 @@ class PublishEngine:
             else:
                 return PostType(hint)
 
-        # 2. Platform defaults
-        if platform == "pinterest":
-            return PostType.PIN
-
-        # 3. Multi-media → CAROUSEL for Instagram/Threads
-        if media_count > 1 and platform in (
-            "instagram",
-            "instagram_login",
-            "threads",
-        ):
+        # 2. Multi-media → CAROUSEL for Instagram
+        if media_count > 1 and platform == "instagram":
             return PostType.CAROUSEL
 
-        # 4. Fallback based on first media type
+        # 3. Fallback based on first media type
         if first_media_type == "video":
             # Instagram has no standalone feed video — a lone video is a Reel.
             # Resolving that here keeps the platform rule next to the other
             # platform rules above, rather than leaving each Instagram provider
-            # to translate PostType.VIDEO on its own (which instagram_login
-            # failed to do, publishing the .mp4 as image_url).
-            if platform in ("instagram", "instagram_login", "instagram_unified"):
+            # to translate PostType.VIDEO on its own.
+            if platform == "instagram":
                 return PostType.REEL
             return PostType.VIDEO
         if first_media_type == "image":
@@ -1461,7 +1396,7 @@ def _refused_a_live_token(account, exc) -> bool:
     """Whether the platform refused a token we know has not expired.
 
     No retry fixes that: the grant was revoked, or never covered what the post
-    needs. Pinterest's missing boards:write was retried for an hour and a half
+    needs. A missing permission was retried for an hour and a half
     before anyone was told. An expired token is different — the refresh before
     the next attempt may yet go through — and so is one whose expiry we never
     recorded, because some platforms' tokens expire without telling us when.

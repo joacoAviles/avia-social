@@ -430,10 +430,7 @@ CSP_FORM_ACTION = (
     "https://api.instagram.com",
     "https://www.instagram.com",
     "https://*.instagram.com",
-    "https://www.threads.com",
-    "https://threads.net",
     "https://www.linkedin.com",
-    "https://www.pinterest.com",
     "https://www.tiktok.com",
 )
 CSP_INCLUDE_NONCE_IN = ["script-src"]
@@ -522,22 +519,6 @@ _GOOGLE_CREDENTIALS = {
     "client_id": env("PLATFORM_GOOGLE_CLIENT_ID", default=""),
     "client_secret": env("PLATFORM_GOOGLE_CLIENT_SECRET", default=""),
 }
-_INSTAGRAM_LOGIN_CREDENTIALS = {
-    "app_id": env("PLATFORM_INSTAGRAM_APP_ID", default=""),
-    "app_secret": env("PLATFORM_INSTAGRAM_APP_SECRET", default=""),
-    "human_agent_enabled": env.bool("PLATFORM_INSTAGRAM_HUMAN_AGENT_ENABLED", default=False),
-}
-# Threads has its own app identity: a Meta app carrying the "Access the Threads
-# API" use case gets a Threads App ID / Secret distinct from the Facebook pair
-# (App settings -> Basic -> Threads App ID). Sending the Facebook App ID to
-# threads.com/oauth/authorize fails with error 4476002 ("No app ID was provided
-# in the request"), so these deliberately do NOT fall back to _META_CREDENTIALS.
-# Left unset, Threads stays unconfigured and resolves through the org's
-# admin-entered PlatformCredential row instead.
-_THREADS_CREDENTIALS = {
-    "app_id": env("PLATFORM_THREADS_APP_ID", default=""),
-    "app_secret": env("PLATFORM_THREADS_APP_SECRET", default=""),
-}
 _LINKEDIN_LEGACY_CLIENT_ID = env("PLATFORM_LINKEDIN_CLIENT_ID", default="")
 _LINKEDIN_LEGACY_CLIENT_SECRET = env("PLATFORM_LINKEDIN_CLIENT_SECRET", default="")
 
@@ -579,13 +560,6 @@ PLATFORM_CREDENTIALS_FROM_ENV = {
     # Meta platforms - Facebook and Instagram share the same app
     "facebook": _META_CREDENTIALS,
     "instagram": _META_CREDENTIALS,
-    # Threads runs on the same Meta app but a different app identity - see
-    # _THREADS_CREDENTIALS above and the README "Meta" section.
-    "threads": _THREADS_CREDENTIALS,
-    # Instagram (Direct) - uses Instagram Login with separate Instagram App credentials.
-    # Despite the platform key, this targets Professional (Business/Creator) IG accounts
-    # without requiring a linked Facebook Page. See providers/instagram_login.py.
-    "instagram_login": _INSTAGRAM_LOGIN_CREDENTIALS,
     # LinkedIn - personal can run on its own OIDC + Share app (Path A) or reuse the
     # company app's Community Management API credentials (Path B). See README.
     "linkedin_personal": _LINKEDIN_PERSONAL_CREDENTIALS,
@@ -594,22 +568,8 @@ PLATFORM_CREDENTIALS_FROM_ENV = {
         "client_key": env("PLATFORM_TIKTOK_CLIENT_KEY", default=""),
         "client_secret": env("PLATFORM_TIKTOK_CLIENT_SECRET", default=""),
     },
-    # Google platforms - YouTube and Google Business Profile share the same OAuth client
+    # YouTube OAuth client
     "youtube": _GOOGLE_CREDENTIALS,
-    "google_business": _GOOGLE_CREDENTIALS,
-    "pinterest": {
-        "app_id": env("PLATFORM_PINTEREST_APP_ID", default=""),
-        "app_secret": env("PLATFORM_PINTEREST_APP_SECRET", default=""),
-    },
-    # Bluesky - session-based auth (app passwords), no app-level credentials needed
-    "bluesky": {},
-    # Mastodon - instance-specific OAuth; credentials are registered per-instance
-    # on first connect and persisted in MastodonAppRegistration. No repo-wide
-    # credentials apply.
-    "mastodon": {},
-    # DEV.to - per-account API key (no OAuth). The key is supplied by the user
-    # at connect time, so no app-level credentials apply (same as Bluesky).
-    "devto": {},
 }
 
 # Publishing engine
@@ -665,7 +625,6 @@ INBOX_DEEP_SWEEP_SECONDS = env.int("INBOX_DEEP_SWEEP_SECONDS", default=7 * 24 * 
 
 # Webhook verification
 FACEBOOK_WEBHOOK_VERIFY_TOKEN = env("FACEBOOK_WEBHOOK_VERIFY_TOKEN", default="")
-INSTAGRAM_LOGIN_WEBHOOK_VERIFY_TOKEN = env("INSTAGRAM_LOGIN_WEBHOOK_VERIFY_TOKEN", default="")
 YOUTUBE_WEBHOOK_SECRET = env("YOUTUBE_WEBHOOK_SECRET", default="")
 YOUTUBE_COMPLIANCE_ENFORCEMENT = env.bool("YOUTUBE_COMPLIANCE_ENFORCEMENT", default=False)
 
