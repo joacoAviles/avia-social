@@ -29,7 +29,16 @@ class TestGetAuthUrl:
     def test_provider_declares_pkce(self):
         assert TikTokProvider({"client_key": "k", "client_secret": "s"}).uses_pkce is True
 
-    def test_scopes_are_publish_plus_video_analytics_only(self):
+    def test_default_scopes_are_login_and_posting_only(self, monkeypatch):
+        monkeypatch.delenv("AVIA_TIKTOK_VIDEO_LIST_SCOPE", raising=False)
+        provider = TikTokProvider({"client_key": "k", "client_secret": "s"})
+        url = provider.get_auth_url("https://app.example/cb", "state-123")
+
+        query = parse_qs(urlsplit(url).query)
+        assert query["scope"] == ["user.info.basic,video.publish,video.upload"]
+
+    def test_video_list_scope_is_opt_in(self, monkeypatch):
+        monkeypatch.setenv("AVIA_TIKTOK_VIDEO_LIST_SCOPE", "1")
         provider = TikTokProvider({"client_key": "k", "client_secret": "s"})
         url = provider.get_auth_url("https://app.example/cb", "state-123")
 

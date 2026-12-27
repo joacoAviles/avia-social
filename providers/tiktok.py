@@ -32,6 +32,11 @@ def _stats_scope_enabled() -> bool:
     return os.environ.get("AVIA_TIKTOK_STATS_SCOPE", "").lower() in ("1", "true", "yes")
 
 
+def _video_list_scope_enabled() -> bool:
+    """``video.list`` solo se pide si la app de TikTok lo tiene aprobado (opt-in)."""
+    return os.environ.get("AVIA_TIKTOK_VIDEO_LIST_SCOPE", "").lower() in ("1", "true", "yes")
+
+
 logger = logging.getLogger(__name__)
 
 AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
@@ -168,7 +173,7 @@ class TikTokProvider(SocialProvider):
             "video.publish",
             "video.upload",
         ]
-        if self.include_analytics_scopes:
+        if self.include_analytics_scopes and _video_list_scope_enabled():
             scopes.extend(self.analytics_only_scopes)
         # Opt-in: TikTok rejects an authorize request that names a scope the
         # app has not been approved for, so this must stay off until
