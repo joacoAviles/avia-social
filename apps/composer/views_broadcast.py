@@ -134,3 +134,50 @@ def broadcast_page(request, workspace_id):
             "clip_vertical": ws_setting(workspace.id, "youtube.clip_vertical"),
         },
     )
+
+
+MAX_AUTOPILOT_FILES = 14
+
+
+@login_required
+@require_permission("create_posts")
+def autopilot_page(request, workspace_id):
+    from . import autopilot, stories
+
+    workspace = _get_workspace(request, workspace_id)
+    accounts = broadcast.video_accounts(workspace)
+    wid = workspace.id
+    plan = problems = None
+    if request.method == "POST":
+        uploads = [f for f in request.FILES.getlist("files") if (f.content_type or "").startswith("video/")]
+        chosen = set(request.POST.getlist("account"))
+        picked = [a for a in accounts if str(a.id) in chosen]
+        if not uploads or not picked:
+            messages.error(request, "Sube al menos un video y elige una red.")
+            return redirect(request.path)
+        plan, problems = autopilot.run(
+            workspace=workspace,
+            author=request.user,
+            uploads=uploads[:MAX_AUTOPILOT_FILES],
+            accounts=picked,
+            times=stories.parse_times(ws_setting(wid, "autopilot.times")),
+            tz=TZ,
+            stagger_minutes=ws_setting(wid, "broadcast.stagger_minutes"),
+            also_story=ws_setting(wid, "broadcast.also_story"),
+            caption_template=ws_setting(wid, "autopilot.caption_template"),
+            caption_suffix=ws_setting(wid, "broadcast.caption_suffix"),
+            cover_title=ws_setting(wid, "autopilot.cover_title"),
+            reel_max=ws_setting(wid, "broadcast.reel_max_seconds"),
+            short_max=ws_setting(wid, "broadcast.short_max_seconds"),
+        )
+    return render(
+        request,
+        "composer/autopilot.html",
+        {
+            "workspace": workspace,
+            "accounts": accounts,
+            "plan": plan,
+            "problems": problems,
+            "max_files": MAX_AUTOPILOT_FILES,
+        },
+    )

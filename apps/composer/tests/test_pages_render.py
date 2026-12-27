@@ -66,3 +66,8 @@ def test_youtube_clip_request_is_queued_and_validated(session):
     )
     job = YoutubeClipJob.objects.get()
     assert (job.start_seconds, job.seconds, job.vertical) == (5, 30, True)
+
+
+def test_autopilot_page_renders(session):
+    client, ws = session
+    assert client.get(reverse("composer:autopilot", kwargs={"workspace_id": ws.id}), secure=True).status_code == 200

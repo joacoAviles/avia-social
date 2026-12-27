@@ -78,6 +78,7 @@ def broadcast_video(
     caption_suffix: str = "",
     reel_max: int = REEL_MAX_SECONDS,
     short_max: int = SHORT_MAX_SECONDS,
+    cover_asset: MediaAsset | None = None,
 ):
     """Schedule ``asset`` on every account. Returns a list of (account, kind, when)."""
     if asset.media_type != MediaAsset.MediaType.VIDEO:
@@ -106,7 +107,10 @@ def broadcast_video(
                 status="scheduled",
             )
             pp = post.platform_posts.get()
-            pp.platform_extra = {**(pp.platform_extra or {}), "post_type": k}
+            extra = {**(pp.platform_extra or {}), "post_type": k}
+            if cover_asset and account.platform == "youtube":
+                extra["thumbnail_asset_id"] = str(cover_asset.id)
+            pp.platform_extra = extra
             pp.save(update_fields=["platform_extra"])
             created.append((account, k, when))
     return created

@@ -22,6 +22,7 @@ urlpatterns = [
     # Stories machine
     path("stories/", views_stories.stories_page, name="stories"),
     path("broadcast/", views_broadcast.broadcast_page, name="broadcast"),
+    path("autopilot/", views_broadcast.autopilot_page, name="autopilot"),
     # Composer page
     path("compose/", views.compose, name="compose"),
     path("compose/<uuid:post_id>/", views.compose, name="compose_edit"),
