@@ -265,3 +265,14 @@ def run_orphaned_media_sweep():
     # min_age_days falls through to services.ORPHANED_MEDIA_MIN_AGE_DAYS (the
     # single source), matching the management command's default.
     sweep_orphaned_media(log=logger.info)
+
+
+YOUTUBE_CLIP_INTERVAL_SECONDS = 30
+
+
+@background(schedule=0)
+def run_youtube_clip_cycle():
+    """Cut queued YouTube clips (see ``youtube_clip``)."""
+    from .youtube_clip import run_cycle
+
+    run_cycle()

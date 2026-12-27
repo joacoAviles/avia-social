@@ -87,8 +87,13 @@ def process_message(message_id) -> int:
         message = InboxMessage.objects.select_related("social_account").get(pk=message_id)
     except InboxMessage.DoesNotExist:
         return 0
+    from apps.settings_manager.automation import ws as ws_setting
+
+    if not ws_setting(message.workspace_id, "autoreply.enabled"):
+        return 0
+    max_age = dt.timedelta(hours=ws_setting(message.workspace_id, "autoreply.max_age_hours") or 6)
     now = timezone.now()
-    if message.status != InboxMessage.Status.UNREAD or now - message.received_at > MAX_AGE:
+    if message.status != InboxMessage.Status.UNREAD or now - message.received_at > max_age:
         return 0
     if _is_ours(message) or message.replies.exists():
         return 0

@@ -40,6 +40,18 @@ APP_DEFAULTS = {
     "notifications.quiet_hours_end": None,
     "notifications.digest_mode": False,
     "onboarding.client_connection_link_expiry_days": 7,
+    # Automation (editable in Automation settings)
+    "broadcast.stagger_minutes": 10,
+    "broadcast.also_story": False,
+    "broadcast.caption_suffix": "",
+    "broadcast.reel_max_seconds": 90,
+    "broadcast.short_max_seconds": 60,
+    "stories.times": "09:30, 13:30, 19:30",
+    "stories.max_batch": 60,
+    "autoreply.enabled": True,
+    "autoreply.max_age_hours": 6,
+    "youtube.clip_seconds": 45,
+    "youtube.clip_vertical": True,
     # Self-hosted infrastructure defaults
     "infra.account_health_check_hours": 6,
     "infra.token_refresh_check_hours": 1,

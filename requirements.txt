@@ -70,3 +70,4 @@ sentry-sdk[django]>=2.13,<3.0
 
 # AVIA manifest parser
 PyYAML==6.0.3
+yt-dlp>=2026.1

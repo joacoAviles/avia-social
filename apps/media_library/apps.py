@@ -17,7 +17,9 @@ class MediaLibraryConfig(AppConfig):
         from apps.media_library.tasks import (
             ORPHANED_MEDIA_SWEEP_INTERVAL_SECONDS,
             PENDING_UPLOAD_SWEEP_INTERVAL_SECONDS,
+            YOUTUBE_CLIP_INTERVAL_SECONDS,
             run_orphaned_media_sweep,
+            run_youtube_clip_cycle,
             sweep_pending_uploads,
         )
 
@@ -32,4 +34,9 @@ class MediaLibraryConfig(AppConfig):
             run_orphaned_media_sweep,
             repeat=ORPHANED_MEDIA_SWEEP_INTERVAL_SECONDS,
             verbose_name="run_orphaned_media_sweep",
+        )
+        register_recurring_task(
+            run_youtube_clip_cycle,
+            repeat=YOUTUBE_CLIP_INTERVAL_SECONDS,
+            verbose_name="run_youtube_clip_cycle",
         )

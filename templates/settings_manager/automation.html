@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Configuración de automatización - {{ workspace.name }}{% endblock %}
+{% block content %}
+<div class="max-w-3xl">
+  <div class="mb-6">
+    <h2 class="text-xl font-semibold text-stone-900 tracking-tight">Configuración de automatización</h2>
+    <p class="text-sm text-stone-500">Horarios, límites y textos que usan Difundir, Historias, las respuestas automáticas y los clips de YouTube. Las reglas de respuesta se editan en <a class="underline" href="{% url 'inbox:auto_rules' workspace_id=workspace.id %}">Social Inbox → Respuestas automáticas</a>.</p>
+  </div>
+  <form method="post" class="space-y-6">
+    {% csrf_token %}
+    {% for title, rows in sections %}
+    <section class="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
+      <h3 class="text-sm font-semibold text-stone-900">{{ title }}</h3>
+      {% for key, kind, label, help_text, value in rows %}
+      <label class="block text-[13px]">
+        {% if kind == "bool" %}
+          <input type="checkbox" name="{{ key }}" {% if value %}checked{% endif %}> {{ label }}
+        {% else %}
+          <span class="block text-xs font-semibold uppercase tracking-wide text-stone-400 mb-1">{{ label }}</span>
+          <input name="{{ key }}" value="{{ value }}" {% if kind == "int" %}type="number" min="0"{% endif %} class="w-full border border-stone-200 rounded-lg px-3 py-2">
+        {% endif %}
+        {% if help_text %}<span class="block text-[11px] text-stone-400">{{ help_text }}</span>{% endif %}
+      </label>
+      {% endfor %}
+    </section>
+    {% endfor %}
+    <button class="px-4 py-2 text-sm font-semibold text-white bg-orange-600 rounded-full">Guardar</button>
+  </form>
+</div>
+{% endblock %}

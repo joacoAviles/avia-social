@@ -336,3 +336,31 @@ class PendingUpload(models.Model):
 
     def __str__(self):
         return f"PendingUpload {self.id} -> {self.storage_key}"
+
+
+class YoutubeClipJob(models.Model):
+    """A request to cut a clip out of a YouTube video into the media library."""
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "En cola"
+        RUNNING = "running", "Procesando"
+        DONE = "done", "Listo"
+        FAILED = "failed", "Falló"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE, related_name="youtube_clip_jobs")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="youtube_clip_jobs"
+    )
+    url = models.URLField(max_length=500)
+    start_seconds = models.PositiveIntegerField(default=0)
+    seconds = models.PositiveIntegerField(default=45)
+    vertical = models.BooleanField(default=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    error = models.TextField(blank=True, default="")
+    asset = models.ForeignKey(MediaAsset, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "media_library_youtube_clip_job"
+        ordering = ["-created_at"]

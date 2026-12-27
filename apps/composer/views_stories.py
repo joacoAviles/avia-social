@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from apps.media_library.models import MediaAsset
 from apps.members.decorators import require_permission
+from apps.settings_manager.automation import ws as ws_setting
 
 from . import stories
 from .views import _get_workspace
@@ -19,7 +20,7 @@ def stories_page(request, workspace_id):
     targets = stories.story_targets(workspace)
 
     if request.method == "POST":
-        ids = request.POST.getlist("asset")[: stories.MAX_BATCH]
+        ids = request.POST.getlist("asset")[: ws_setting(workspace.id, "stories.max_batch") or stories.MAX_BATCH]
         chosen_accounts = set(request.POST.getlist("account"))
         picked = [t for t in targets if str(t.account.id) in chosen_accounts]
         assets_by_id = {str(a.id): a for a in MediaAsset.objects.filter(workspace=workspace, id__in=ids)}
@@ -56,7 +57,7 @@ def stories_page(request, workspace_id):
             "workspace": workspace,
             "targets": targets,
             "candidates": candidates,
-            "default_times": ", ".join(stories.DEFAULT_TIMES),
+            "default_times": ws_setting(workspace.id, "stories.times"),
             "include_used": request.GET.get("used") == "1",
             "today": timezone.localdate(),
         },

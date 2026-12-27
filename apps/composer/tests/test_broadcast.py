@@ -78,3 +78,22 @@ def test_broadcast_rejects_photo(ws, organization):
         broadcast.broadcast_video(
             workspace=ws, author=None, asset=photo, accounts=[], start=timezone.now() + dt.timedelta(hours=1)
         )
+
+
+def test_limits_and_suffix_are_configurable(ws, organization):
+    long_vertical = type("A", (), {"duration": 80, "width": 1080, "height": 1920})()
+    assert broadcast.format_for("youtube", long_vertical) == "video"
+    assert broadcast.format_for("youtube", long_vertical, short_max=120) == "short"
+    ig = _acct(ws, "instagram", "ig9")
+    created = broadcast.broadcast_video(
+        workspace=ws,
+        author=None,
+        asset=_video(ws, organization),
+        accounts=[ig],
+        start=timezone.now() + dt.timedelta(hours=1),
+        caption="hola",
+        caption_suffix="#avia",
+    )
+    from apps.composer.models import Post
+
+    assert created and Post.objects.get().caption == "hola\n\n#avia"

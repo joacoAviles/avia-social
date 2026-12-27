@@ -31,15 +31,17 @@ def is_vertical(asset: MediaAsset) -> bool:
     return True  # unknown: assume it was shot for phones
 
 
-def format_for(platform: str, asset: MediaAsset) -> str | None:
+def format_for(
+    platform: str, asset: MediaAsset, *, reel_max: int = REEL_MAX_SECONDS, short_max: int = SHORT_MAX_SECONDS
+) -> str | None:
     """Post type hint for this platform, or None if it cannot take a video."""
     seconds = asset.duration or 0
     if platform.startswith("instagram"):
         return "reel"
     if platform == "facebook":
-        return "reel" if is_vertical(asset) and seconds <= REEL_MAX_SECONDS else "video"
+        return "reel" if is_vertical(asset) and seconds <= reel_max else "video"
     if platform == "youtube":
-        return "short" if is_vertical(asset) and seconds <= SHORT_MAX_SECONDS else "video"
+        return "short" if is_vertical(asset) and seconds <= short_max else "video"
     if platform == "tiktok":
         return "video"
     return None
@@ -73,6 +75,9 @@ def broadcast_video(
     title: str = "",
     stagger_minutes: int = 10,
     also_story: bool = False,
+    caption_suffix: str = "",
+    reel_max: int = REEL_MAX_SECONDS,
+    short_max: int = SHORT_MAX_SECONDS,
 ):
     """Schedule ``asset`` on every account. Returns a list of (account, kind, when)."""
     if asset.media_type != MediaAsset.MediaType.VIDEO:
@@ -81,7 +86,7 @@ def broadcast_video(
     step = max(0, stagger_minutes)
     n = 0
     for account in accounts:
-        kind = format_for(account.platform, asset)
+        kind = format_for(account.platform, asset, reel_max=reel_max, short_max=short_max)
         if not kind:
             continue
         kinds = [kind]
@@ -93,7 +98,7 @@ def broadcast_video(
             post = create_post(
                 workspace=workspace,
                 social_account=account,
-                caption="" if k == "story" else caption,
+                caption="" if k == "story" else "\n\n".join(x for x in (caption, caption_suffix) if x),
                 title=(title or asset.filename)[:255],
                 media_asset_ids=[asset.id],
                 scheduled_at=when,

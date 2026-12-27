@@ -15,6 +15,7 @@ from apps.oauth_server import views as oauth_views
 logger = logging.getLogger(__name__)
 
 from apps.media_library import views as media_views  # noqa: E402
+from apps.settings_manager import views as settings_views  # noqa: E402
 
 urlpatterns = [
     path("media/ig/<str:token>.jpg", media_views.instagram_image, name="instagram_image"),
@@ -35,6 +36,11 @@ urlpatterns = [
     path("workspaces/", include("apps.workspaces.urls")),
     path("members/", include("apps.members.urls")),
     path("settings/", include("apps.settings_manager.urls")),
+    path(
+        "workspace/<uuid:workspace_id>/automation-settings/",
+        settings_views.automation_settings,
+        name="automation_settings",
+    ),
     path("social-accounts/", include("apps.social_accounts.urls")),
     # Content Pipeline (Stream A)
     path("workspace/<uuid:workspace_id>/", include("apps.composer.urls")),
