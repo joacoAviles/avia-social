@@ -674,10 +674,17 @@ def auto_rules(request, workspace_id, rule_id=None):
         form = AutoReplyRuleForm(instance=instance, workspace=workspace)
     rules = AutoReplyRule.objects.for_workspace(workspace.id).select_related("social_account")
     recent = AutoReplyLog.objects.filter(rule__workspace=workspace).select_related("rule", "inbox_message")[:15]
+    from django.db.models import Count
+
+    from .models import ContactTag
+
+    tags = (
+        ContactTag.objects.for_workspace(workspace.id).annotate(people=Count("taggings")).prefetch_related("taggings")
+    )
     return render(
         request,
         "inbox/auto_rules.html",
-        {"workspace": workspace, "rules": rules, "form": form, "editing": instance, "recent": recent},
+        {"workspace": workspace, "rules": rules, "form": form, "editing": instance, "recent": recent, "tags": tags},
     )
 
 

@@ -136,3 +136,97 @@ def test_form_requires_keywords_and_both_window_times(inbox_workspace):
         {"name": "x", "trigger": "comment_any", "reply_body": "hi", "max_per_hour": 5}, workspace=inbox_workspace
     )
     assert ok.is_valid()
+
+
+# --- DM privado a comentarios y etiquetas ---------------------------------
+
+
+@pytest.fixture
+def privates(monkeypatch):
+    calls = []
+    monkeypatch.setattr(automations, "send_private_reply", lambda **kw: calls.append(kw))
+    return calls
+
+
+@pytest.mark.django_db
+def test_comment_rule_sends_public_reply_and_private_dm(inbox_workspace, inbox_account, sent, privates):
+    _rule(inbox_workspace, dm_body="Te escribo por privado, {sender_name}")
+    m = _msg(inbox_workspace, inbox_account, "c1", "precio?")
+    assert automations.process_message(m.pk) == 2
+    assert sent[0]["body"] == "Hola Ana"
+    assert privates[0]["body"] == "Te escribo por privado, Ana"
+
+
+@pytest.mark.django_db
+def test_dm_only_rule_skips_public_reply(inbox_workspace, inbox_account, sent, privates):
+    _rule(inbox_workspace, reply_body="", dm_body="Info por DM")
+    m = _msg(inbox_workspace, inbox_account, "c1", "precio?")
+    assert automations.process_message(m.pk) == 1
+    assert not sent and len(privates) == 1
+
+
+@pytest.mark.django_db
+def test_private_dm_failure_is_logged_not_raised(inbox_workspace, inbox_account, sent, monkeypatch):
+    def boom(**kw):
+        raise RuntimeError("fuera de ventana")
+
+    monkeypatch.setattr(automations, "send_private_reply", boom)
+    rule = _rule(inbox_workspace, dm_body="hola")
+    m = _msg(inbox_workspace, inbox_account, "c1", "precio?")
+    assert automations.process_message(m.pk) == 1  # the public reply still went out
+    log = AutoReplyLog.objects.get(rule=rule)
+    assert log.status == "failed" and "fuera de ventana" in log.error
+
+
+@pytest.mark.django_db
+def test_tag_is_applied_once_and_tag_only_rule_does_not_consume_the_message(
+    inbox_workspace, inbox_account, sent, privates
+):
+    from apps.inbox.models import ContactTagging
+
+    _rule(inbox_workspace, name="a-tag", reply_body="", add_tag="interesado")
+    _rule(inbox_workspace, name="b-answer")
+    m = _msg(inbox_workspace, inbox_account, "c1", "precio?")
+    assert automations.process_message(m.pk) == 1
+    assert sent  # the second rule still answered
+    tagging = ContactTagging.objects.get()
+    assert tagging.tag.name == "interesado" and tagging.sender_id == "999"
+    # same person again: no duplicate tagging
+    m2 = _msg(inbox_workspace, inbox_account, "c2", "precio otra vez")
+    automations.process_message(m2.pk)
+    assert ContactTagging.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_form_requires_some_action_and_dm_only_for_comment_rules(inbox_workspace):
+    from apps.inbox.forms import AutoReplyRuleForm
+
+    base = {"name": "x", "trigger": "comment_any", "max_per_hour": 5}
+    assert not AutoReplyRuleForm(base, workspace=inbox_workspace).is_valid()
+    assert AutoReplyRuleForm({**base, "add_tag": "vip"}, workspace=inbox_workspace).is_valid()
+    dm_rule = {**base, "trigger": "dm_any", "dm_body": "hola"}
+    assert "dm_body" in AutoReplyRuleForm(dm_rule, workspace=inbox_workspace).errors
+
+
+@pytest.mark.django_db
+def test_private_reply_service_posts_comment_recipient(inbox_workspace, inbox_account, monkeypatch):
+    from apps.inbox import services
+    from providers.types import ReplyResult
+
+    seen = {}
+
+    class FakeProvider:
+        def send_private_reply(self, **kw):
+            seen.update(kw)
+            return ReplyResult(platform_message_id="m_1")
+
+    monkeypatch.setattr(services, "get_provider", lambda *a, **k: FakeProvider())
+    monkeypatch.setattr("apps.publisher.engine._resolve_publish_credentials", lambda acct: {})
+    m = _msg(inbox_workspace, inbox_account, "c77", "hola")
+    assert services.send_private_reply(message=m, body="DM!") == "m_1"
+    assert seen["comment_id"] == "c77" and seen["text"] == "DM!"
+    dm = _msg(inbox_workspace, inbox_account, "d1", "hola", kind="dm")
+    from providers.exceptions import MessagingError
+
+    with pytest.raises(MessagingError):
+        services.send_private_reply(message=dm, body="x")

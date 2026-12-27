@@ -7,6 +7,8 @@ Safety rails, all enforced here:
 * Never answers our own activity, a message already answered by a person, or
   the same message twice (``AutoReplyLog`` is unique per rule and message).
 * ``max_per_hour`` caps each rule. Wording can vary between versions.
+* A comment rule can also DM the author (``dm_body``, a Meta private reply) and
+  tag them (``add_tag``); a tag alone does not count as an answer.
 * DMs go through ``send_reply``, which enforces Meta's reply windows and
   permissions; a refusal is logged as failed and never raised.
 """
@@ -23,8 +25,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import AutoReplyLog, AutoReplyRule, InboxMessage
-from .services import send_reply
+from .models import AutoReplyLog, AutoReplyRule, ContactTag, ContactTagging, InboxMessage
+from .services import send_private_reply, send_reply
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +66,9 @@ def matches(rule: AutoReplyRule, message: InboxMessage) -> bool:
     return True
 
 
-def pick_body(rule: AutoReplyRule, message: InboxMessage) -> str:
-    versions = [v.strip() for v in rule.reply_body.split("\n---\n") if v.strip()] or [rule.reply_body]
+def pick_body(rule: AutoReplyRule, message: InboxMessage, raw: str | None = None) -> str:
+    raw = rule.reply_body if raw is None else raw
+    versions = [v.strip() for v in raw.split("\n---\n") if v.strip()] or [raw]
     text = random.choice(versions)
     for key, value in {
         "sender_name": message.sender_name or "",
@@ -111,13 +114,48 @@ def process_message(message_id) -> int:
                 log = AutoReplyLog.objects.create(rule=rule, inbox_message=message, status=AutoReplyLog.Status.SENT)
         except IntegrityError:
             continue
-        try:
-            send_reply(message=message, body=pick_body(rule, message), author=None)
-            sent += 1
-        except Exception as exc:  # a refused reply must never break the sync
-            logger.warning("auto reply rule %s failed: %s", rule.pk, exc)
+        errors = []
+        acted = False
+        if rule.add_tag.strip():
+            tag_sender(message, rule.add_tag)
+        if rule.reply_body.strip():
+            acted = True
+            try:
+                send_reply(message=message, body=pick_body(rule, message), author=None)
+                sent += 1
+            except Exception as exc:  # a refused reply must never break the sync
+                logger.warning("auto reply rule %s failed: %s", rule.pk, exc)
+                errors.append(str(exc))
+        if rule.dm_body.strip() and message.message_type in COMMENT_TYPES:
+            acted = True
+            try:
+                send_private_reply(message=message, body=pick_body(rule, message, rule.dm_body))
+                sent += 1
+            except Exception as exc:
+                logger.warning("auto private reply rule %s failed: %s", rule.pk, exc)
+                errors.append("DM privado: " + str(exc))
+        if errors:
             log.status = AutoReplyLog.Status.FAILED
-            log.error = str(exc)[:500]
+            log.error = " | ".join(errors)[:500]
             log.save(update_fields=["status", "error"])
-        break  # one automatic answer per message
+        if acted:
+            break  # one automatic answer per message
     return sent
+
+
+COMMENT_TYPES = ("comment", "mention", "review")
+
+
+def tag_sender(message: InboxMessage, name: str) -> None:
+    """Put the named tag on whoever wrote ``message`` (idempotent)."""
+    sender = message.sender_handle or (message.extra or {}).get("sender_id") or ""
+    name = name.strip()[:40]
+    if not (sender and name):
+        return
+    tag, _ = ContactTag.objects.get_or_create(workspace_id=message.workspace_id, name=name)
+    ContactTagging.objects.get_or_create(
+        tag=tag,
+        social_account=message.social_account,
+        sender_id=str(sender),
+        defaults={"sender_name": message.sender_name or ""},
+    )

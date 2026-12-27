@@ -27,6 +27,7 @@ from .meta_comments import (
 )
 from .meta_insights import fetch_insights_safe
 from .meta_messaging import (
+    build_private_reply_payload,
     build_send_payload,
     dm_extra,
     require_message_id,
@@ -655,6 +656,19 @@ class InstagramLoginProvider(SocialProvider):
             json=payload,
         )
         data = resp.json()
+        return ReplyResult(platform_message_id=require_message_id(data, platform=self.platform_name), extra=data)
+
+    def send_private_reply(
+        self, access_token: str, comment_id: str, text: str, extra: dict | None = None
+    ) -> ReplyResult:
+        """DM the author of a comment (Instagram private reply)."""
+        validate_instagram_text(text, platform=self.platform_name)
+        data = self._request(
+            "POST",
+            f"{API_BASE}/me/messages",
+            access_token=access_token,
+            json=build_private_reply_payload(comment_id, text),
+        ).json()
         return ReplyResult(platform_message_id=require_message_id(data, platform=self.platform_name), extra=data)
 
     def reply_to_comment(self, access_token: str, comment_id: str, text: str, extra: dict | None = None) -> ReplyResult:

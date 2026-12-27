@@ -71,3 +71,26 @@ def test_youtube_clip_request_is_queued_and_validated(session):
 def test_autopilot_page_renders(session):
     client, ws = session
     assert client.get(reverse("composer:autopilot", kwargs={"workspace_id": ws.id}), secure=True).status_code == 200
+
+
+def test_rule_with_private_dm_and_tag_saves_and_renders(session):
+    from apps.inbox.models import ContactTag
+
+    client, ws = session
+    url = reverse("inbox:auto_rules", kwargs={"workspace_id": ws.id})
+    data = {
+        "name": "Info",
+        "enabled": "on",
+        "trigger": "comment_keyword",
+        "keywords": "info",
+        "reply_body": "",
+        "dm_body": "Te mando todo por DM",
+        "add_tag": "interesado",
+        "max_per_hour": 10,
+    }
+    assert client.post(url, data, secure=True).status_code == 302
+    rule = AutoReplyRule.objects.get(name="Info")
+    assert rule.dm_body and rule.add_tag == "interesado"
+    ContactTag.objects.create(workspace=ws, name="interesado")
+    page = client.get(url, secure=True)
+    assert page.status_code == 200 and b"DM privado" in page.content and b"interesado" in page.content

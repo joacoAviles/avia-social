@@ -251,3 +251,28 @@ def send_reply(*, message: InboxMessage, body: str, author=None, origin=PROGRAMM
         if not (message.message_type == "dm" and message.social_account.platform in META_DM_PLATFORMS):
             InboxReply.objects.filter(pk=reply.pk, status=InboxReply.Status.FAILED).delete()
         raise
+
+
+def send_private_reply(*, message: InboxMessage, body: str) -> str:
+    """DM the author of a comment. Returns the platform's message ID.
+
+    Meta allows one private reply per comment, within 7 days of it, and only
+    on Facebook and Instagram. Anything else raises ``MessagingError``.
+    """
+    from apps.publisher.engine import _resolve_publish_credentials
+
+    account = message.social_account
+    if message.message_type not in _COMMENT_LIKE_TYPES or account.platform not in META_DM_PLATFORMS:
+        raise MessagingError(
+            "Solo se puede enviar DM privado a comentarios de Facebook o Instagram.", platform=account.platform
+        )
+    credentials = _resolve_publish_credentials(account)
+    provider = get_provider(account.platform, credentials)
+    comment_id = (message.extra or {}).get("comment_id") or message.platform_message_id
+    result = provider.send_private_reply(
+        access_token=account.oauth_access_token, comment_id=str(comment_id), text=body, extra=dict(message.extra or {})
+    )
+    if not result.platform_message_id:
+        raise MessagingError("No se pudo confirmar la entrega del DM.", platform=account.platform)
+    _apply_post_send_side_effects(message)
+    return result.platform_message_id

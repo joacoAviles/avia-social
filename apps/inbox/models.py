@@ -283,7 +283,20 @@ class AutoReplyRule(models.Model):
         help_text="Separadas por coma. Se ignoran mayúsculas y tildes. Solo para reglas con palabra clave.",
     )
     reply_body = models.TextField(
-        help_text="Variables: {sender_name}, {account_name}. Para variar la respuesta, separa versiones con una línea '---'.",
+        blank=True,
+        default="",
+        help_text="Respuesta pública (o DM si la regla es de mensajes). Variables: {sender_name}, {account_name}. Para variar la respuesta, separa versiones con una línea '---'. Vacío = no responder en público.",
+    )
+    dm_body = models.TextField(
+        blank=True,
+        default="",
+        help_text="Solo reglas de comentarios: DM privado al autor del comentario (Meta permite uno por comentario, hasta 7 días). Mismas variables y versiones.",
+    )
+    add_tag = models.CharField(
+        max_length=40,
+        blank=True,
+        default="",
+        help_text="Etiqueta que se pone al contacto cuando la regla coincide (ej: interesado).",
     )
     window_start = models.TimeField(null=True, blank=True, help_text="Hora de Chile. Vacío = todo el día.")
     window_end = models.TimeField(null=True, blank=True)
@@ -322,3 +335,42 @@ class AutoReplyLog(models.Model):
         db_table = "inbox_auto_reply_log"
         ordering = ["-created_at"]
         constraints = [models.UniqueConstraint(fields=["rule", "inbox_message"], name="uniq_autoreply_rule_message")]
+
+
+class ContactTag(models.Model):
+    """A label the workspace puts on people who wrote or commented."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE, related_name="contact_tags")
+    name = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = WorkspaceScopedManager()
+
+    class Meta:
+        db_table = "inbox_contact_tag"
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "name"], name="uniq_contact_tag_name")]
+
+    def __str__(self):
+        return self.name
+
+
+class ContactTagging(models.Model):
+    """One person (per account) carrying one tag."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tag = models.ForeignKey(ContactTag, on_delete=models.CASCADE, related_name="taggings")
+    social_account = models.ForeignKey(
+        "social_accounts.SocialAccount", on_delete=models.CASCADE, related_name="contact_taggings"
+    )
+    sender_id = models.CharField(max_length=255)
+    sender_name = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "inbox_contact_tagging"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["tag", "social_account", "sender_id"], name="uniq_contact_tagging")
+        ]

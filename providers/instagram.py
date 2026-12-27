@@ -22,6 +22,7 @@ from .meta_comments import (
 from .meta_insights import fetch_insights_safe
 from .meta_messaging import (
     InstagramMessageBatch,
+    build_private_reply_payload,
     build_send_payload,
     enabled,
     fetch_instagram_page_messages,
@@ -666,6 +667,24 @@ class InstagramProvider(SocialProvider):
             owner_id=ig_user_id,
             owner_handle=str(self.credentials.get("account_handle") or ""),
         )
+
+    def send_private_reply(
+        self, access_token: str, comment_id: str, text: str, extra: dict | None = None
+    ) -> ReplyResult:
+        """DM the author of a comment (Instagram private reply via the linked Page)."""
+        page_id = self.credentials.get("page_id")
+        if not page_id:
+            raise MessagingError(
+                "Reconnect Instagram to obtain its linked Page and Page token.", platform=self.platform_name
+            )
+        validate_instagram_text(text, platform=self.platform_name)
+        data = self._request(
+            "POST",
+            f"{BASE_URL}/{page_id}/messages",
+            access_token=access_token,
+            json=build_private_reply_payload(comment_id, text),
+        ).json()
+        return ReplyResult(platform_message_id=require_message_id(data, platform=self.platform_name), extra=data)
 
     def reply_to_comment(self, access_token: str, comment_id: str, text: str, extra: dict | None = None) -> ReplyResult:
         """Reply to a comment, or comment on a media item.

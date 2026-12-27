@@ -361,3 +361,11 @@ def build_send_payload(recipient_id: str, text: str, *, human_agent: bool = Fals
     if human_agent:
         payload["tag"] = "HUMAN_AGENT"
     return payload
+
+
+def build_private_reply_payload(comment_id: str, text: str) -> dict:
+    """Send API body for a private reply: a DM addressed to a comment.
+
+    Meta allows one private reply per comment, within 7 days of it.
+    """
+    return {"recipient": {"comment_id": comment_id}, "message": {"text": text}}

@@ -13,7 +13,9 @@
       <div class="min-w-0">
         <div class="text-sm font-semibold text-stone-900">{{ r.name }} {% if not r.enabled %}<span class="text-xs font-normal text-stone-400">(pausada)</span>{% endif %}</div>
         <div class="text-xs text-stone-500 mt-0.5">{{ r.get_trigger_display }}{% if r.keywords %}: {{ r.keywords }}{% endif %} · {% if r.social_account %}{{ r.social_account.account_name }}{% else %}todas las cuentas{% endif %}{% if r.window_start %} · {{ r.window_start|time:"H:i" }}–{{ r.window_end|time:"H:i" }}{% endif %} · máx. {{ r.max_per_hour }}/hora</div>
-        <div class="text-[13px] text-stone-600 mt-2 whitespace-pre-line">{{ r.reply_body|truncatechars:160 }}</div>
+        {% if r.reply_body %}<div class="text-[13px] text-stone-600 mt-2 whitespace-pre-line">{{ r.reply_body|truncatechars:160 }}</div>{% endif %}
+        {% if r.dm_body %}<div class="text-[13px] text-stone-600 mt-1 whitespace-pre-line"><span class="text-stone-400">DM privado:</span> {{ r.dm_body|truncatechars:160 }}</div>{% endif %}
+        {% if r.add_tag %}<div class="text-[12px] text-stone-500 mt-1">Etiqueta: <span class="px-2 py-0.5 bg-stone-100 rounded-full">{{ r.add_tag }}</span></div>{% endif %}
       </div>
       <div class="flex gap-2 text-[12px]">
         <a href="{% url 'inbox:auto_rule_edit' workspace_id=workspace.id rule_id=r.id %}" class="px-3 py-1 border border-stone-200 rounded-full">Editar</a>
@@ -45,6 +47,13 @@
       {% if editing %}<a href="{% url 'inbox:auto_rules' workspace_id=workspace.id %}" class="px-4 py-2 text-sm border border-stone-200 rounded-full">Cancelar</a>{% endif %}
     </div>
   </form>
+
+  {% if tags %}
+  <h3 class="text-sm font-semibold text-stone-900 mb-2">Etiquetas</h3>
+  <div class="flex flex-wrap gap-2 mb-8">
+    {% for t in tags %}<span class="px-3 py-1 text-[13px] bg-stone-100 rounded-full">{{ t.name }} · {{ t.people }}{% if t.people %} <span class="text-stone-400">({% for g in t.taggings.all|slice:":4" %}{{ g.sender_name|default:g.sender_id }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if t.people > 4 %}…{% endif %})</span>{% endif %}</span>{% endfor %}
+  </div>
+  {% endif %}
 
   {% if recent %}
   <h3 class="text-sm font-semibold text-stone-900 mb-2">Últimas respuestas automáticas</h3>
