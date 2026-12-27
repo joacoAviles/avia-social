@@ -1,0 +1,23 @@
+{% load static %}
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AVIA Social · Publica y responde en tus redes</title>
+<meta name="description" content="AVIA Social: programa publicaciones, responde comentarios y mensajes y revisa estadísticas de Facebook, Instagram, YouTube, LinkedIn, X, Reddit y TikTok desde un solo lugar.">
+{% include "avia_brand/favicon.html" %}
+<style>body{margin:0;background:#101827;color:#e9eef7;font:17px/1.7 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:48px 24px}a{color:#9cceff}nav{display:flex;gap:22px;flex-wrap:wrap;align-items:center}nav img{width:44px;height:44px;border-radius:10px}h1{font-size:clamp(32px,5.5vw,54px);line-height:1.12;margin:40px 0 12px}h2{font-size:24px;margin-top:40px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.card{border:1px solid #63738c;border-radius:14px;padding:18px}.btn{display:inline-block;background:#9cceff;color:#101827;font-weight:700;padding:12px 22px;border-radius:10px;text-decoration:none}footer{border-top:1px solid #63738c;margin-top:48px;padding-top:20px;color:#b4bfd0}</style></head>
+<body><main>
+<nav><img src="{% static 'img/avia-social-icon.png' %}" alt="AVIA Social"><strong>AVIA Social</strong><a href="{% url 'legal_terms' %}">Términos de servicio</a><a href="{% url 'legal_privacy' %}">Política de privacidad</a><a href="https://github.com/joacoAviles/avia-social">Código fuente</a></nav>
+<h1>Publica y responde en todas tus redes desde un solo lugar</h1>
+<p>AVIA Social es una herramienta de gestión de redes sociales de código abierto, desarrollada por AVIA Rockets SpA (Chile). Conecta tus cuentas con la autorización oficial de cada plataforma y administra tu contenido sin salir de un único panel.</p>
+<p><a class="btn" href="{% url 'accounts:account_login' %}">Iniciar sesión</a></p>
+<h2>Qué puedes hacer</h2>
+<div class="grid">
+<div class="card"><strong>Programar y publicar</strong><p>Prepara publicaciones, videos y Reels, y prográmalos en Facebook, Instagram, YouTube, LinkedIn, X, Reddit y TikTok.</p></div>
+<div class="card"><strong>Bandeja unificada</strong><p>Lee y responde comentarios y mensajes directos de tus cuentas en una sola bandeja.</p></div>
+<div class="card"><strong>Respuestas automáticas</strong><p>Define una palabra clave y la respuesta: texto, imagen o video, siempre dentro de las reglas de cada plataforma.</p></div>
+<div class="card"><strong>Estadísticas</strong><p>Revisa el rendimiento de tus publicaciones y cuentas.</p></div>
+</div>
+<h2>Conexión con TikTok</h2>
+<p>Con Login Kit de TikTok autorizas a AVIA Social a identificarte y, solo cuando tú lo ordenas, a subir o publicar un video en tu cuenta mediante Content Posting API. No publicamos nada sin tu orden ni usamos tus datos para publicidad. Puedes revocar el acceso en cualquier momento desde TikTok.</p>
+<footer>AVIA Rockets SpA · <a href="{% url 'legal_terms' %}">Términos</a> · <a href="{% url 'legal_privacy' %}">Privacidad</a> · Derivado de BrightBean Studio · AGPL-3.0</footer>
+</main></body></html>

@@ -152,6 +152,9 @@ def entry(request):
     state = InstallationSetup.objects.filter(pk=1).first()
     if not get_user_model().objects.exists() and not (state and state.claimed_at):
         return redirect("welcome:setup")
+    if not request.user.is_authenticated:
+        # Página pública: TikTok y otros revisores exigen una portada real, no un login.
+        return render(request, "avia_brand/landing.html")
     from apps.accounts.views import dashboard
 
     return dashboard(request)
