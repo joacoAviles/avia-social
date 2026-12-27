@@ -363,6 +363,30 @@ def build_send_payload(recipient_id: str, text: str, *, human_agent: bool = Fals
     return payload
 
 
+MEDIA_ATTACHMENT_TYPES = {"image": "image", "gif": "image", "video": "video"}
+
+
+def build_media_payload(recipient_id: str, media_type: str, url: str, *, human_agent: bool = False) -> dict:
+    """Send API body for one image or video attachment, addressed to a person.
+
+    Only images and videos are sent; the URL must be public HTTPS because Meta
+    fetches it itself.
+    """
+    kind = MEDIA_ATTACHMENT_TYPES.get(media_type)
+    if not kind:
+        raise MessagingError("Solo se pueden enviar imágenes o videos por DM.")
+    if not url.startswith("https://"):
+        raise MessagingError("El adjunto debe tener una URL pública HTTPS.")
+    payload: dict = {
+        "recipient": {"id": recipient_id},
+        "message": {"attachment": {"type": kind, "payload": {"url": url, "is_reusable": True}}},
+        "messaging_type": "MESSAGE_TAG" if human_agent else "RESPONSE",
+    }
+    if human_agent:
+        payload["tag"] = "HUMAN_AGENT"
+    return payload
+
+
 def build_private_reply_payload(comment_id: str, text: str) -> dict:
     """Send API body for a private reply: a DM addressed to a comment.
 

@@ -259,6 +259,10 @@ def send_private_reply(*, message: InboxMessage, body: str) -> str:
     Meta allows one private reply per comment, within 7 days of it, and only
     on Facebook and Instagram. Anything else raises ``MessagingError``.
     """
+    return _private_reply(message, body).platform_message_id
+
+
+def _private_reply(message: InboxMessage, body: str):
     from apps.publisher.engine import _resolve_publish_credentials
 
     account = message.social_account
@@ -275,4 +279,48 @@ def send_private_reply(*, message: InboxMessage, body: str) -> str:
     if not result.platform_message_id:
         raise MessagingError("No se pudo confirmar la entrega del DM.", platform=account.platform)
     _apply_post_send_side_effects(message)
+    return result
+
+
+def send_private_reply_with_media(*, message: InboxMessage, body: str, asset) -> str:
+    """Private reply to a comment followed by an image or video DM.
+
+    The text goes first because it is the message Meta guarantees for a comment.
+    The attachment is a second message to the person the private reply reached;
+    Meta may refuse it until they answer, in which case this raises after the
+    text has already been delivered.
+    """
+    result = _private_reply(message, body)
+    recipient = str((result.extra or {}).get("recipient_id") or "")
+    _send_media(message, asset, recipient)
+    return result.platform_message_id
+
+
+def send_media_dm(*, message: InboxMessage, asset) -> str:
+    """Send an image or video to the person who wrote a DM (inside the window)."""
+    from providers.meta_messaging import resolve_recipient_id
+
+    recipient = resolve_recipient_id(dict(message.extra or {}))
+    return _send_media(message, asset, recipient)
+
+
+def _send_media(message: InboxMessage, asset, recipient_id: str) -> str:
+    from django.conf import settings
+
+    from apps.publisher.engine import _resolve_publish_credentials
+
+    account = message.social_account
+    if account.platform not in META_DM_PLATFORMS:
+        raise MessagingError("Los adjuntos por DM solo existen en Facebook e Instagram.", platform=account.platform)
+    if not recipient_id:
+        raise MessagingError("No se conoce el destinatario del adjunto.", platform=account.platform)
+    if not asset.file:
+        raise MessagingError("El archivo adjunto ya no existe.", platform=account.platform)
+    url = asset.file.url
+    if url.startswith("/"):
+        url = f"{getattr(settings, 'APP_URL', '').rstrip('/')}{url}"
+    provider = get_provider(account.platform, _resolve_publish_credentials(account))
+    result = provider.send_media_message(
+        access_token=account.oauth_access_token, recipient_id=recipient_id, media_type=asset.media_type, url=url
+    )
     return result.platform_message_id

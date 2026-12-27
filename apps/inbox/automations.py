@@ -26,7 +26,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import AutoReplyLog, AutoReplyRule, ContactTag, ContactTagging, InboxMessage
-from .services import send_private_reply, send_reply
+from .services import send_media_dm, send_private_reply, send_private_reply_with_media, send_reply
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +118,7 @@ def process_message(message_id) -> int:
         acted = False
         if rule.add_tag.strip():
             tag_sender(message, rule.add_tag)
+        asset = rule.attachment
         if rule.reply_body.strip():
             acted = True
             try:
@@ -126,11 +127,25 @@ def process_message(message_id) -> int:
             except Exception as exc:  # a refused reply must never break the sync
                 logger.warning("auto reply rule %s failed: %s", rule.pk, exc)
                 errors.append(str(exc))
-        if rule.dm_body.strip() and message.message_type in COMMENT_TYPES:
+            else:
+                if asset and message.message_type == "dm":
+                    try:
+                        send_media_dm(message=message, asset=asset)
+                    except Exception as exc:
+                        logger.warning("auto reply attachment rule %s failed: %s", rule.pk, exc)
+                        errors.append("Adjunto: " + str(exc))
+        if message.message_type in COMMENT_TYPES and (rule.dm_body.strip() or asset):
             acted = True
+            body = pick_body(rule, message, rule.dm_body) if rule.dm_body.strip() else ""
             try:
-                send_private_reply(message=message, body=pick_body(rule, message, rule.dm_body))
-                sent += 1
+                if asset and body:
+                    send_private_reply_with_media(message=message, body=body, asset=asset)
+                elif body:
+                    send_private_reply(message=message, body=body)
+                else:
+                    errors.append("Adjunto: escribe también un texto de DM; Meta abre la conversación con un texto.")
+                if body:
+                    sent += 1
             except Exception as exc:
                 logger.warning("auto private reply rule %s failed: %s", rule.pk, exc)
                 errors.append("DM privado: " + str(exc))

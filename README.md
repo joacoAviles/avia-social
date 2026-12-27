@@ -14,7 +14,7 @@ Consulta la guía [Conectar Facebook e Instagram](docs/META-SETUP.md), las [nove
 | **Difundir** | Una publicación a varias redes a la vez, adaptada a cada una |
 | **Piloto automático** | Programa y publica contenido recurrente según reglas |
 | **Automatización** | Reglas por palabra clave sobre comentarios y mensajes |
-| **Respuestas automáticas** | Responde comentarios y mensajes con plantillas y límites anti-spam |
+| **Respuestas automáticas / flujos** | Palabra clave personalizada (comentario o DM) → respuesta pública, DM privado y **video o imagen adjuntos**; varias versiones del texto, etiquetas y encadenado de pasos (comentario → DM → la persona responde otra palabra → siguiente DM con el video) dentro de la ventana de Meta |
 | **DM privado a comentaristas** | Responde por mensaje privado al comentario (una vez por comentario, hasta 7 días, límite de Meta) |
 | **Etiquetas de contactos** | Segmenta a quienes escriben y filtra la bandeja |
 | **Clips de YouTube** | Descarga y recorta clips (`yt-dlp`) para reutilizarlos como publicaciones |

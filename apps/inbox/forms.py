@@ -106,6 +106,7 @@ class AutoReplyRuleForm(forms.ModelForm):
             "keywords",
             "reply_body",
             "dm_body",
+            "attachment",
             "add_tag",
             "window_start",
             "window_end",
@@ -125,6 +126,12 @@ class AutoReplyRuleForm(forms.ModelForm):
 
         self.fields["social_account"].queryset = SocialAccount.objects.filter(workspace=workspace)
         self.fields["social_account"].empty_label = "Todas las cuentas"
+        from apps.media_library.models import MediaAsset
+
+        self.fields["attachment"].queryset = MediaAsset.objects.filter(
+            workspace=workspace, media_type__in=("video", "image", "gif")
+        ).exclude(file="")
+        self.fields["attachment"].empty_label = "Sin adjunto"
         for name, f in self.fields.items():
             if name != "enabled":
                 f.widget.attrs.setdefault("class", "w-full border border-stone-200 rounded-lg px-3 py-2 text-sm")
@@ -137,8 +144,12 @@ class AutoReplyRuleForm(forms.ModelForm):
         is_comment = data.get("trigger") in (trig.COMMENT_KEYWORD, trig.COMMENT_ANY)
         if (data.get("dm_body") or "").strip() and not is_comment:
             self.add_error("dm_body", "El DM privado solo sirve en reglas de comentarios.")
-        if not any((data.get(k) or "").strip() for k in ("reply_body", "dm_body", "add_tag")):
-            self.add_error("reply_body", "Escribe una respuesta, un DM privado o una etiqueta.")
+        if data.get("attachment") and not is_comment and not (data.get("reply_body") or "").strip():
+            self.add_error("reply_body", "En reglas de mensajes, el adjunto va después del texto de la respuesta.")
+        if not any((data.get(k) or "").strip() for k in ("reply_body", "dm_body", "add_tag")) and not data.get(
+            "attachment"
+        ):
+            self.add_error("reply_body", "Escribe una respuesta, un DM privado, un adjunto o una etiqueta.")
         if bool(data.get("window_start")) != bool(data.get("window_end")):
             self.add_error("window_end", "Pon hora de inicio y de término, o deja ambas vacías.")
         return data

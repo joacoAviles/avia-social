@@ -230,3 +230,111 @@ def test_private_reply_service_posts_comment_recipient(inbox_workspace, inbox_ac
 
     with pytest.raises(MessagingError):
         services.send_private_reply(message=dm, body="x")
+
+
+# --- adjuntos (video / imagen) por DM -------------------------------------
+
+
+def _asset(ws, media_type="video"):
+    from django.core.files.base import ContentFile
+
+    from apps.media_library.models import MediaAsset
+
+    asset = MediaAsset(workspace=ws, organization=ws.organization, filename="demo.mp4", media_type=media_type)
+    asset.file.save("demo.mp4", ContentFile(b"x"), save=False)
+    asset.save()
+    return asset
+
+
+@pytest.mark.django_db
+def test_comment_rule_sends_private_reply_with_video(inbox_workspace, inbox_account, sent, monkeypatch):
+    calls = []
+    monkeypatch.setattr(automations, "send_private_reply_with_media", lambda **kw: calls.append(kw))
+    asset = _asset(inbox_workspace)
+    _rule(inbox_workspace, reply_body="", dm_body="Mira el video, {sender_name}", attachment=asset)
+    m = _msg(inbox_workspace, inbox_account, "c1", "precio?")
+    assert automations.process_message(m.pk) == 1
+    assert calls[0]["body"] == "Mira el video, Ana" and calls[0]["asset"] == asset
+
+
+@pytest.mark.django_db
+def test_dm_rule_sends_text_then_video(inbox_workspace, inbox_account, sent, monkeypatch):
+    media = []
+    monkeypatch.setattr(automations, "send_media_dm", lambda **kw: media.append(kw))
+    asset = _asset(inbox_workspace)
+    _rule(inbox_workspace, trigger="dm_keyword", keywords="video", reply_body="Aquí va", attachment=asset)
+    m = _msg(inbox_workspace, inbox_account, "d1", "quiero el VIDEO", kind="dm")
+    assert automations.process_message(m.pk) == 1
+    assert sent[0]["body"] == "Aquí va" and media[0]["asset"] == asset
+
+
+@pytest.mark.django_db
+def test_attachment_failure_is_logged_after_text_went_out(inbox_workspace, inbox_account, sent, monkeypatch):
+    def boom(**kw):
+        raise RuntimeError("ventana cerrada")
+
+    monkeypatch.setattr(automations, "send_media_dm", boom)
+    rule = _rule(
+        inbox_workspace,
+        trigger="dm_keyword",
+        keywords="video",
+        reply_body="Aquí va",
+        attachment=_asset(inbox_workspace),
+    )
+    m = _msg(inbox_workspace, inbox_account, "d1", "video", kind="dm")
+    assert automations.process_message(m.pk) == 1
+    log = AutoReplyLog.objects.get(rule=rule)
+    assert log.status == "failed" and "Adjunto" in log.error
+
+
+@pytest.mark.django_db
+def test_send_media_dm_posts_attachment_to_the_sender(inbox_workspace, inbox_account, monkeypatch, settings):
+    from apps.inbox import services
+    from providers.types import ReplyResult
+
+    settings.APP_URL = "https://social.example.cl"
+    seen = {}
+
+    class FakeProvider:
+        def send_media_message(self, **kw):
+            seen.update(kw)
+            return ReplyResult(platform_message_id="m_9")
+
+    monkeypatch.setattr(services, "get_provider", lambda *a, **k: FakeProvider())
+    monkeypatch.setattr("apps.publisher.engine._resolve_publish_credentials", lambda acct: {})
+    m = _msg(inbox_workspace, inbox_account, "d2", "hola", kind="dm")
+    m.extra = {"sender_id": "IG-1"}
+    m.save(update_fields=["extra"])
+    asset = _asset(inbox_workspace)
+    assert services.send_media_dm(message=m, asset=asset) == "m_9"
+    assert seen["recipient_id"] == "IG-1" and seen["media_type"] == "video"
+    assert seen["url"].startswith("https://social.example.cl/")
+
+
+def test_media_payload_shape_and_guards():
+    from providers.exceptions import MessagingError
+    from providers.meta_messaging import build_media_payload
+
+    body = build_media_payload("u1", "video", "https://cdn.example.cl/a.mp4")
+    assert body["recipient"] == {"id": "u1"}
+    assert body["message"]["attachment"] == {
+        "type": "video",
+        "payload": {"url": "https://cdn.example.cl/a.mp4", "is_reusable": True},
+    }
+    assert body["messaging_type"] == "RESPONSE"
+    with pytest.raises(MessagingError):
+        build_media_payload("u1", "document", "https://x/a.pdf")
+    with pytest.raises(MessagingError):
+        build_media_payload("u1", "video", "http://x/a.mp4")
+
+
+@pytest.mark.django_db
+def test_form_offers_only_workspace_media_and_accepts_attachment_only(inbox_workspace):
+    from apps.inbox.forms import AutoReplyRuleForm
+
+    asset = _asset(inbox_workspace)
+    base = {"name": "x", "trigger": "comment_any", "max_per_hour": 5, "attachment": str(asset.pk)}
+    form = AutoReplyRuleForm(base, workspace=inbox_workspace)
+    assert form.is_valid(), form.errors
+    dm = {**base, "trigger": "dm_any"}
+    assert "reply_body" in AutoReplyRuleForm(dm, workspace=inbox_workspace).errors

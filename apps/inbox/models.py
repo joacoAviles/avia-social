@@ -292,6 +292,14 @@ class AutoReplyRule(models.Model):
         default="",
         help_text="Solo reglas de comentarios: DM privado al autor del comentario (Meta permite uno por comentario, hasta 7 días). Mismas variables y versiones.",
     )
+    attachment = models.ForeignKey(
+        "media_library.MediaAsset",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="auto_reply_rules",
+        help_text="Video o imagen que se envía por DM después del texto. En reglas de comentarios sale justo tras el DM privado; si Meta lo rechaza queda anotado en el registro.",
+    )
     add_tag = models.CharField(
         max_length=40,
         blank=True,

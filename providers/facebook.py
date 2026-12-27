@@ -12,6 +12,7 @@ from .meta_accounts import fetch_pages_with_business_fallback, page_can_publish
 from .meta_comments import parse_graph_time
 from .meta_insights import fetch_insights_safe, parse_insights_response
 from .meta_messaging import (
+    build_media_payload,
     build_private_reply_payload,
     build_send_payload,
     dm_extra,
@@ -1195,6 +1196,19 @@ class FacebookProvider(SocialProvider):
             json=payload,
         )
         data = resp.json()
+        return ReplyResult(platform_message_id=require_message_id(data, platform=self.platform_name), extra=data)
+
+    def send_media_message(
+        self, access_token: str, recipient_id: str, media_type: str, url: str, *, human_agent: bool = False
+    ) -> ReplyResult:
+        """Send one image or video to a person inside the messaging window."""
+        page_id = self.credentials.get("page_id", "me")
+        data = self._request(
+            "POST",
+            f"{BASE_URL}/{page_id}/messages",
+            access_token=access_token,
+            json=build_media_payload(recipient_id, media_type, url, human_agent=human_agent),
+        ).json()
         return ReplyResult(platform_message_id=require_message_id(data, platform=self.platform_name), extra=data)
 
     def send_private_reply(
