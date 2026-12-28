@@ -67,6 +67,11 @@ PERMANENT_PUBLISH_ERROR_CODES = frozenset(
     }
 )
 
+UNAUDITED_CLIENT_ERROR_CODE = "unaudited_client_can_only_post_to_private_accounts"
+
+# Set AVIA_TIKTOK_INBOX_FALLBACK=0 to get the hard failure back instead of a draft.
+INBOX_FALLBACK_ENABLED = os.environ.get("AVIA_TIKTOK_INBOX_FALLBACK", "1") != "0"
+
 UNAUDITED_CLIENT_HINT = (
     "The TikTok app has not passed TikTok's content-posting audit yet. "
     "Until TikTok approves the audit (developer portal → Content Posting API "
@@ -413,6 +418,28 @@ class TikTokProvider(SocialProvider):
                 f"{API_BASE}/post/publish/video/init/",
                 access_token=access_token,
                 json=payload,
+            )
+        except APIError as exc:
+            code = ((exc.raw_response or {}).get("error") or {}).get("code", "")
+            if code == UNAUDITED_CLIENT_ERROR_CODE and INBOX_FALLBACK_ENABLED:
+                # Direct Post is closed to apps TikTok has not audited unless the
+                # creator's account is private. The Upload endpoint (video.upload
+                # scope) is open to them: the video lands in the creator's TikTok
+                # drafts and they finish posting it in the app.
+                return self._init_inbox_upload(access_token, payload)
+            self._raise_classified_publish_error(exc)
+        return resp.json()
+
+    def _init_inbox_upload(self, access_token: str, payload: dict) -> dict:
+        """POST to /post/publish/inbox/video/init/ (upload as draft, no post_info)."""
+        logger.info("TikTok Direct Post not available for this app yet; uploading as draft")
+        inbox_payload = {"source_info": payload["source_info"]}
+        try:
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/post/publish/inbox/video/init/",
+                access_token=access_token,
+                json=inbox_payload,
             )
         except APIError as exc:
             self._raise_classified_publish_error(exc)

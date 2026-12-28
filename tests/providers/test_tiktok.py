@@ -384,6 +384,7 @@ class TestAccountMetricsPersistence:
 
 CREATOR_INFO_URL = "https://open.tiktokapis.com/v2/post/publish/creator_info/query/"
 VIDEO_INIT_URL = "https://open.tiktokapis.com/v2/post/publish/video/init/"
+INBOX_INIT_URL = "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
 
 
 def _video_content(**extra) -> PublishContent:
@@ -528,21 +529,45 @@ class TestPublishPost:
         urls = [call.args[1] for call in mock_request.call_args_list]
         assert urls == [CREATOR_INFO_URL, VIDEO_INIT_URL]
 
+    @staticmethod
+    def _unaudited_error() -> APIError:
+        return APIError(
+            "TikTok API error 403",
+            platform="TikTok",
+            status_code=403,
+            raw_response={
+                "error": {
+                    "code": "unaudited_client_can_only_post_to_private_accounts",
+                    "message": "Please review our integration guidelines",
+                }
+            },
+        )
+
     @patch.object(TikTokProvider, "_request")
-    def test_init_unaudited_error_becomes_non_retryable(self, mock_request):
+    def test_unaudited_error_falls_back_to_inbox_draft(self, mock_request):
         mock_request.side_effect = [
             _creator_info_response(["PUBLIC_TO_EVERYONE", "SELF_ONLY"]),
-            APIError(
-                "TikTok API error 403",
-                platform="TikTok",
-                status_code=403,
-                raw_response={
-                    "error": {
-                        "code": "unaudited_client_can_only_post_to_private_accounts",
-                        "message": "Please review our integration guidelines",
-                    }
-                },
-            ),
+            self._unaudited_error(),
+            _make_response({"data": {"publish_id": "v_inbox_url~456"}}),
+        ]
+
+        provider = TikTokProvider({"client_key": "k", "client_secret": "s"})
+        result = provider.publish_post("tok", _video_content())
+
+        assert result.platform_post_id == "v_inbox_url~456"
+        urls = [call.args[1] for call in mock_request.call_args_list]
+        assert urls == [CREATOR_INFO_URL, VIDEO_INIT_URL, INBOX_INIT_URL]
+        # The draft endpoint takes no post_info, only the video source.
+        inbox_json = mock_request.call_args_list[2].kwargs["json"]
+        assert "post_info" not in inbox_json
+        assert inbox_json["source_info"]["source"] == "PULL_FROM_URL"
+
+    @patch.object(TikTokProvider, "_request")
+    def test_init_unaudited_error_becomes_non_retryable_without_fallback(self, mock_request, monkeypatch):
+        monkeypatch.setattr("providers.tiktok.INBOX_FALLBACK_ENABLED", False)
+        mock_request.side_effect = [
+            _creator_info_response(["PUBLIC_TO_EVERYONE", "SELF_ONLY"]),
+            self._unaudited_error(),
         ]
 
         provider = TikTokProvider({"client_key": "k", "client_secret": "s"})
